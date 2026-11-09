@@ -49,6 +49,9 @@ def audio_seconds(path):
 def wer_words(text):
     """Words only: lowercase, no bracketed tokens, punctuation or certain fillers."""
     text = re.sub(r"\[[^\]]*\]", " ", text.lower())
+    text = text.replace("\u2019", "'").replace("\u2018", "'")  # curly quotes
+    text = re.sub(r"[\u2014\u2013]|-(?=\w)", " ", text)  # dashes/hyphens split words
+    # a trailing "th-" truncation keeps its stem "th" (the hyphen is stripped below)
     words = (re.sub(r"[^a-z0-9']", "", w) for w in text.split())
     return [w for w in words if w and not FILLER_RE.match(w)]
 
@@ -264,8 +267,9 @@ def summarize(cand, load_s, results):
         r["wer"] = None
         if ref.exists():
             r["wer"], errs, nref = wer(ref.read_text(), r["transcript"])
-            tot_err += errs
-            tot_ref += nref
+            if nref:  # an empty normalised reference is skipped, not counted
+                tot_err += errs
+                tot_ref += nref
         wer_s = f"{r['wer']:.1%}" if r["wer"] is not None else "-"
         print(
             f"{r['sample']:<12}{r['audio_s']:>8.1f}{r['word_count']:>7}"
