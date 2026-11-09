@@ -30,6 +30,15 @@ keyed by file stem:
     uv run --with mlx-whisper \
       python spikes/transcription/eval.py --candidate C spikes/transcription/samples/*.wav
 
+    # D: CrisperWhisper 2.0 turbo via the official PyPI `crisperwhisper` package (transformers backend, MPS).
+    # transformers 5.x (what uv resolves by default) crashes in generate; the model config's 4.57.6 works.
+    # D2 = same with nyralabs/CrisperWhisper2.0_medium (use --candidate D2).
+    uv run --with "crisperwhisper[transformers]" --with "transformers==4.57.6" \
+      python spikes/transcription/eval.py --candidate D spikes/transcription/samples/*.wav
+
+    # Re-score a previous run (WER/recall) without re-running the model
+    uv run python spikes/transcription/eval.py --candidate C --score-only
+
 Output: per-sample transcript, filler count, word count, timestamp sanity, RTF (model load
 excluded, reported separately), a summary table with filler recall vs `counts.toml`
 (`*` = more fillers found than hand-counted; recall is capped at 100% per sample), and
@@ -37,3 +46,9 @@ excluded, reported separately), a summary table with filler recall vs `counts.to
 
 Certain fillers counted: um, uh, er, erm, hmm, ah (case-insensitive, punctuation/brackets
 stripped, elongated forms like umm/uhh/hmmm included).
+
+WER: if `samples/<stem>.ref.txt` exists, WER is computed vs that reference (plain word
+Levenshtein). Both sides are lowercased, stripped of punctuation, bracketed tokens
+(`[UM]`, `[breath]`) and the certain fillers, so it measures words only. No number
+normaliser: "30" vs "thirty" counts as an error, so write the reference the way the
+transcriber writes numbers (or accept the penalty).
