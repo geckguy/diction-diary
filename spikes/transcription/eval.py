@@ -7,9 +7,11 @@ Every candidate is normalised to words: {"text", "start", "end", "confidence"|No
 """
 
 import argparse
+import gc
 import json
 import re
 import sys
+import tempfile
 import time
 import tomllib
 import wave
@@ -76,14 +78,20 @@ def load_a():
         tokenizer=proc.tokenizer,
         feature_extractor=proc.feature_extractor,
         chunk_length_s=30,
-        batch_size=4,
+        batch_size=1,
         return_timestamps="word",
         torch_dtype=dtype,
         device=device,
     )
 
     def run(path):
-        out = pipe(str(path))
+        out = pipe(
+            str(path),
+            generate_kwargs={"language": "en", "task": "transcribe", "num_beams": 1},
+        )
+        if device == "mps":
+            gc.collect()
+            torch.mps.empty_cache()
         return [
             word(c["text"], c["timestamp"][0], c["timestamp"][1]) for c in out["chunks"]
         ]
@@ -99,7 +107,9 @@ def load_b():
     model = CrisperWhisperMLX(snapshot_download(REPO_B))
 
     def run(path):
-        res = model.transcribe(str(path), mode="verbatim", word_timestamps=True)
+        res = model.transcribe(
+            str(path), mode="verbatim", word_timestamps=True, language="en"
+        )
         return [
             word(w.word, w.start, w.end, getattr(w, "probability", None))
             for w in (res.words or [])
@@ -121,6 +131,7 @@ def load_c():
             path_or_hf_repo=REPO_C,
             word_timestamps=True,
             initial_prompt=PROMPT,
+            language="en",
         )
         return [
             word(w["word"], w["start"], w["end"], w.get("probability"))
@@ -147,6 +158,16 @@ def main():
     run = CANDIDATES[args.candidate]()
     load_s = time.perf_counter() - t0
     print(f"[{args.candidate}] model load: {load_s:.1f}s (excluded from RTF)")
+
+    # untimed warm-up on the first ~2 s of the first sample (steady-state RTF)
+    with tempfile.TemporaryDirectory() as tmp:
+        warm = Path(tmp) / "warmup.wav"
+        with wave.open(str(args.wavs[0])) as src, wave.open(str(warm), "wb") as dst:
+            dst.setparams(src.getparams())
+            dst.writeframes(src.readframes(2 * src.getframerate()))
+        t0 = time.perf_counter()
+        run(warm)
+        print(f"[{args.candidate}] warm-up: {time.perf_counter() - t0:.1f}s (untimed)")
 
     results = []
     for path in args.wavs:
@@ -184,12 +205,12 @@ def main():
     for r in results:
         hand = r["hand_count"]
         recall = ""
-        if hand:
+        if hand is not None:
             # cap at hand count so over-counts don't inflate recall
             found = min(r["filler_count"], hand)
             tot_found += found
             tot_hand += hand
-            recall = f"{found / hand:.0%}"
+            recall = f"{found / hand:.0%}" if hand else "n/a"
             if r["filler_count"] > hand:
                 recall += "*"  # over-count: more fillers found than hand count
         print(
@@ -197,6 +218,9 @@ def main():
             f"{r['filler_count']:>8}{hand if hand is not None else '-':>6}"
             f"{recall:>8}{r['rtf']:>7.3f}  {'OK' if not r['timestamp_problem'] else 'BAD'}"
         )
+    tot_audio = sum(r["audio_s"] for r in results)
+    overall_rtf = sum(r["process_s"] for r in results) / tot_audio
+    print(f"{'ALL':<12}{tot_audio:>8.1f}{'':>35}{overall_rtf:>7.3f}")
     overall = tot_found / tot_hand if tot_hand else None
     if overall is not None:
         print(
@@ -211,10 +235,14 @@ def main():
                 "candidate": args.candidate,
                 "load_s": load_s,
                 "overall_recall": overall,
+                "overall_rtf": overall_rtf,
                 "results": results,
             },
             indent=2,
         )
+    )
+    (out / f"{args.candidate}_transcripts.txt").write_text(
+        "\n\n".join(f"--- {r['sample']} ---\n{r['transcript']}" for r in results)
     )
     print(f"wrote {out / (args.candidate + '.json')}")
 
