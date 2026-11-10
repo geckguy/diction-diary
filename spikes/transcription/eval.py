@@ -24,6 +24,10 @@ REPO_B = "amal-david/CrisperWhisper2.0_small-MLX"
 REPO_C = "mlx-community/whisper-large-v3-turbo"
 REPO_D = "nyralabs/CrisperWhisper2.0_turbo"
 REPO_D2 = "nyralabs/CrisperWhisper2.0_medium"
+REPO_D3 = "nyralabs/CrisperWhisper2.0_large"
+REPO_V1 = "mlx-community/Voxtral-Mini-4B-Realtime-2602-4bit"
+REPO_V2 = "mistralai/Voxtral-Mini-3B-2507"
+REPO_F = "mlx-community/parakeet-tdt-0.6b-v2"
 
 # um, uh, er, erm, hmm, ah, including elongated forms (umm, uhh, hmmm, ...)
 FILLER_RE = re.compile(r"^(?:u+h*m+|u+h+|e+r+m*|h+m+|a+h+)$")
@@ -70,6 +74,8 @@ def wer(ref, hyp):
 
 def timestamp_problem(words):
     """First violation of: starts non-decreasing, end >= start. None if sane."""
+    if words and all(w["start"] is None and w["end"] is None for w in words):
+        return "none"  # runtime gives no word timestamps at all
     prev = None
     for i, w in enumerate(words):
         s, e = w["start"], w["end"]
@@ -166,7 +172,7 @@ def load_c():
     return run
 
 
-def load_crisper(repo):
+def load_crisper(repo, **kw):
     """Official `crisperwhisper` PyPI package (model card recipe), transformers backend on MPS."""
     import torch
     from crisperwhisper import CrisperWhisperModel
@@ -177,11 +183,129 @@ def load_crisper(repo):
     )
 
     def run(path):
-        res = model.transcribe(str(path), language="en", word_timestamps=True)
+        res = model.transcribe(str(path), language="en", word_timestamps=True, **kw)
         if device == "mps":
             gc.collect()
             torch.mps.empty_cache()
         return [word(w.word, w.start, w.end, w.probability) for w in res.words]
+
+    return run
+
+
+def pcm16k(path):
+    """Mono 16 kHz float32 samples via ffmpeg (for runtimes that need exactly that)."""
+    import subprocess
+
+    import numpy as np
+
+    raw = subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-i",
+            str(path),
+            "-f",
+            "f32le",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-",
+        ],
+        capture_output=True,
+        check=True,
+    ).stdout
+    return np.frombuffer(raw, dtype=np.float32)
+
+
+def load_ggml(repo, filename):
+    """CrisperWhisper 2.0 GGML via pywhispercpp (Metal in the macOS wheel)."""
+    from huggingface_hub import hf_hub_download
+    from pywhispercpp.model import Model
+
+    model = Model(hf_hub_download(repo, filename), n_threads=4)
+
+    def run(path):
+        # max_len=1 + split_on_word => one segment per word; t0/t1 are 10 ms units
+        segs = model.transcribe(
+            pcm16k(path),
+            language="en",
+            token_timestamps=True,
+            max_len=1,
+            split_on_word=True,
+            extract_probability=True,
+        )
+        return [
+            word(sg.text, sg.t0 / 100, sg.t1 / 100, getattr(sg, "probability", None))
+            for sg in segs
+            if sg.text.strip()
+        ]
+
+    return run
+
+
+def load_f():
+    from parakeet_mlx import from_pretrained
+
+    model = from_pretrained(REPO_F)
+
+    def run(path):
+        res = model.transcribe(str(path))
+        words = []
+        for sent in res.sentences:
+            for t in sent.tokens:  # subword tokens; a leading space starts a word
+                if t.text.startswith(" ") or not words:
+                    words.append(word(t.text, t.start, t.end))
+                else:
+                    words[-1]["text"] += t.text
+                    words[-1]["end"] = t.end
+        return words
+
+    return run
+
+
+def text_words(text):
+    """Plain-text output with no word timestamps."""
+    return [word(w, None, None) for w in text.split()]
+
+
+def load_v1():
+    """Voxtral Mini 4B Realtime via mlx-audio (text only, no word timestamps)."""
+    from mlx_audio.stt.utils import load_model
+
+    model = load_model(REPO_V1)
+
+    def run(path):
+        return text_words(model.generate(str(path)).text)
+
+    return run
+
+
+def load_v2():
+    """Voxtral Mini 3B 2507 via transformers, transcription-request mode."""
+    import torch
+    from transformers import AutoProcessor, VoxtralForConditionalGeneration
+
+    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    proc = AutoProcessor.from_pretrained(REPO_V2)
+    model = VoxtralForConditionalGeneration.from_pretrained(
+        REPO_V2, torch_dtype=torch.bfloat16
+    ).to(device)
+
+    def run(path):
+        inputs = proc.apply_transcription_request(
+            language="en", audio=str(path), model_id=REPO_V2
+        ).to(device, dtype=torch.bfloat16)
+        with torch.inference_mode():
+            out = model.generate(**inputs, max_new_tokens=1024, do_sample=False)
+        text = proc.batch_decode(
+            out[:, inputs.input_ids.shape[1] :], skip_special_tokens=True
+        )[0]
+        if device == "mps":
+            gc.collect()
+            torch.mps.empty_cache()
+        return text_words(text)
 
     return run
 
@@ -191,8 +315,23 @@ CANDIDATES = {
     "B": load_b,
     "C": load_c,
     "D": lambda: load_crisper(REPO_D),
+    "Dnf": lambda: load_crisper(REPO_D, temperature_fallback=False),
     "D2": lambda: load_crisper(REPO_D2),
+    "D3": lambda: load_crisper(REPO_D3),
+    "E": lambda: load_ggml(
+        "drbaph/CrisperWhisper2.0-GGML", "ggml-crisperwhisper-turbo-f16.bin"
+    ),
+    "E2": lambda: load_ggml(
+        "Gaegeumchi/CrisperWhisper2.0-turbo-GGML-q5_0", "crisperwhisper-turbo-q5_0.bin"
+    ),
+    "F": load_f,
+    "V1": load_v1,
+    "V2": load_v2,
 }
+
+
+def ts_label(problem):
+    return "OK" if not problem else "none" if problem == "none" else "BAD"
 
 
 def run_candidate(cand, wavs):
@@ -236,7 +375,7 @@ def run_candidate(cand, wavs):
         print(
             f"fillers={results[-1]['filler_count']} words={len(words)} "
             f"RTF={results[-1]['rtf']:.3f} "
-            f"timestamps={'OK' if problem is None else 'BAD: ' + problem}"
+            f"timestamps={ts_label(problem) if problem in (None, 'none') else 'BAD: ' + problem}"
         )
     return load_s, results
 
@@ -275,7 +414,7 @@ def summarize(cand, load_s, results):
             f"{r['sample']:<12}{r['audio_s']:>8.1f}{r['word_count']:>7}"
             f"{r['filler_count']:>8}{hand if hand is not None else '-':>6}"
             f"{recall:>8}{wer_s:>7}{r['rtf']:>7.3f}  "
-            f"{'OK' if not r['timestamp_problem'] else 'BAD'}"
+            f"{ts_label(r['timestamp_problem'])}"
         )
     tot_audio = sum(r["audio_s"] for r in results)
     overall_rtf = sum(r["process_s"] for r in results) / tot_audio

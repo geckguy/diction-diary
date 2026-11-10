@@ -36,6 +36,26 @@ keyed by file stem:
     uv run --with "crisperwhisper[transformers]" --with "transformers==4.57.6" \
       python spikes/transcription/eval.py --candidate D spikes/transcription/samples/*.wav
 
+    # Dnf: D without temperature fallback (faster; same code path)
+    #   add temperature_fallback=False via --candidate Dnf, same --with line as D.
+    # D2 / D3: CrisperWhisper 2.0 medium / large, same --with line as D (--candidate D2 / D3).
+
+    # E / E2: CrisperWhisper 2.0 turbo GGML (f16 / q5_0) via pywhispercpp (Metal wheel). Needs ffmpeg on PATH.
+    uv run --with pywhispercpp==1.5.1 --with huggingface_hub --with numpy \
+      python spikes/transcription/eval.py --candidate E spikes/transcription/samples/*.wav
+
+    # F: Parakeet TDT 0.6B v2 via parakeet-mlx (0.6.0+ is newer than the cutoff; 0.5.3 used)
+    uv run --with "parakeet-mlx==0.5.3" \
+      python spikes/transcription/eval.py --candidate F spikes/transcription/samples/*.wav
+
+    # V1: Voxtral Mini 4B Realtime (4-bit MLX) via mlx-audio; text only, no word timestamps
+    uv run --with "mlx-audio==0.6.2" \
+      python spikes/transcription/eval.py --candidate V1 spikes/transcription/samples/*.wav
+
+    # V2: Voxtral Mini 3B 2507 via transformers transcription mode; text only, no word timestamps
+    uv run --with torch --with accelerate --with "transformers==4.57.6" --with "mistral-common[audio]==1.12.0" --with soundfile --with librosa \
+      python spikes/transcription/eval.py --candidate V2 spikes/transcription/samples/*.wav
+
     # Re-score a previous run (WER/recall) without re-running the model
     uv run python spikes/transcription/eval.py --candidate C --score-only
 
