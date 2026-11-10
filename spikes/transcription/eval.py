@@ -27,6 +27,11 @@ REPO_D2 = "nyralabs/CrisperWhisper2.0_medium"
 REPO_D3 = "nyralabs/CrisperWhisper2.0_large"
 REPO_V1 = "mlx-community/Voxtral-Mini-4B-Realtime-2602-4bit"
 REPO_V2 = "mistralai/Voxtral-Mini-3B-2507"
+GGML_E = ("drbaph/CrisperWhisper2.0-GGML", "ggml-crisperwhisper-turbo-f16.bin")
+GGML_E2 = (
+    "Gaegeumchi/CrisperWhisper2.0-turbo-GGML-q5_0",
+    "crisperwhisper-turbo-q5_0.bin",
+)
 REPO_F = "mlx-community/parakeet-tdt-0.6b-v2"
 
 # um, uh, er, erm, hmm, ah, including elongated forms (umm, uhh, hmmm, ...)
@@ -72,9 +77,12 @@ def wer(ref, hyp):
     return prev[-1] / len(r) if r else None, prev[-1], len(r)
 
 
-def timestamp_problem(words):
-    """First violation of: starts non-decreasing, end >= start. None if sane."""
-    if words and all(w["start"] is None and w["end"] is None for w in words):
+def timestamp_problem(words, audio_s):
+    """None if sane; "none" if no timestamps; "flag: ..." for a soft warning
+    (a word longer than 3 s); any other string is a hard failure."""
+    if not words:
+        return "empty: no words"
+    if all(w["start"] is None and w["end"] is None for w in words):
         return "none"  # runtime gives no word timestamps at all
     prev = None
     for i, w in enumerate(words):
@@ -83,9 +91,14 @@ def timestamp_problem(words):
             return f"word {i} {w['text']!r}: missing timestamp (start={s}, end={e})"
         if e < s:
             return f"word {i} {w['text']!r}: end {e:.2f} < start {s:.2f}"
+        if e > audio_s + 0.5:
+            return f"word {i} {w['text']!r}: end {e:.2f} > audio {audio_s:.1f}s + 0.5"
         if prev is not None and s < prev:
             return f"word {i} {w['text']!r}: start {s:.2f} < previous start {prev:.2f}"
         prev = s
+    for i, w in enumerate(words):
+        if w["end"] - w["start"] > 3:
+            return f"flag: word {i} {w['text']!r} lasts {w['end'] - w['start']:.1f}s"
     return None
 
 
@@ -219,12 +232,25 @@ def pcm16k(path):
     return np.frombuffer(raw, dtype=np.float32)
 
 
-def load_ggml(repo, filename):
+def load_ggml(repo, filename, plain=False):
     """CrisperWhisper 2.0 GGML via pywhispercpp (Metal in the macOS wheel)."""
     from huggingface_hub import hf_hub_download
     from pywhispercpp.model import Model
 
     model = Model(hf_hub_download(repo, filename), n_threads=4)
+
+    def run_plain(path):
+        # control: default segment decoding, suppression off, segment timestamps only
+        segs = model.transcribe(
+            pcm16k(path),
+            language="en",
+            suppress_blank=False,
+            suppress_nst=False,
+            print_special=True,  # keep special tokens (e.g. [UM]) in segment text
+        )
+        return [
+            word(w, sg.t0 / 100, sg.t1 / 100) for sg in segs for w in sg.text.split()
+        ]
 
     def run(path):
         # max_len=1 + split_on_word => one segment per word; t0/t1 are 10 ms units
@@ -242,7 +268,7 @@ def load_ggml(repo, filename):
             if sg.text.strip()
         ]
 
-    return run
+    return run_plain if plain else run
 
 
 def load_f():
@@ -318,12 +344,10 @@ CANDIDATES = {
     "Dnf": lambda: load_crisper(REPO_D, temperature_fallback=False),
     "D2": lambda: load_crisper(REPO_D2),
     "D3": lambda: load_crisper(REPO_D3),
-    "E": lambda: load_ggml(
-        "drbaph/CrisperWhisper2.0-GGML", "ggml-crisperwhisper-turbo-f16.bin"
-    ),
-    "E2": lambda: load_ggml(
-        "Gaegeumchi/CrisperWhisper2.0-turbo-GGML-q5_0", "crisperwhisper-turbo-q5_0.bin"
-    ),
+    "E": lambda: load_ggml(*GGML_E),
+    "E2": lambda: load_ggml(*GGML_E2),
+    "Ep": lambda: load_ggml(*GGML_E, plain=True),
+    "E2p": lambda: load_ggml(*GGML_E2, plain=True),
     "F": load_f,
     "V1": load_v1,
     "V2": load_v2,
@@ -331,7 +355,9 @@ CANDIDATES = {
 
 
 def ts_label(problem):
-    return "OK" if not problem else "none" if problem == "none" else "BAD"
+    if not problem:
+        return "OK"
+    return "none" if problem == "none" else "FLAG" if problem[:4] == "flag" else "BAD"
 
 
 def run_candidate(cand, wavs):
@@ -357,7 +383,7 @@ def run_candidate(cand, wavs):
         words = run(path)
         proc_s = time.perf_counter() - t0
         transcript = " ".join(w["text"] for w in words)
-        problem = timestamp_problem(words)
+        problem = timestamp_problem(words, dur)
         results.append(
             {
                 "sample": path.stem,
@@ -375,7 +401,7 @@ def run_candidate(cand, wavs):
         print(
             f"fillers={results[-1]['filler_count']} words={len(words)} "
             f"RTF={results[-1]['rtf']:.3f} "
-            f"timestamps={ts_label(problem) if problem in (None, 'none') else 'BAD: ' + problem}"
+            f"timestamps={ts_label(problem)}{': ' + problem if problem else ''}"
         )
     return load_s, results
 
@@ -392,6 +418,7 @@ def summarize(cand, load_s, results):
     )
     tot_found = tot_hand = tot_err = tot_ref = 0
     for r in results:
+        r["timestamp_problem"] = timestamp_problem(r["words"], r["audio_s"])
         hand = r["hand_count"] = counts.get(r["sample"])
         recall = ""
         if hand is not None:

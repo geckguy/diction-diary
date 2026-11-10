@@ -36,13 +36,21 @@ keyed by file stem:
     uv run --with "crisperwhisper[transformers]" --with "transformers==4.57.6" \
       python spikes/transcription/eval.py --candidate D spikes/transcription/samples/*.wav
 
-    # Dnf: D without temperature fallback (faster; same code path)
-    #   add temperature_fallback=False via --candidate Dnf, same --with line as D.
-    # D2 / D3: CrisperWhisper 2.0 medium / large, same --with line as D (--candidate D2 / D3).
+    # Dnf: D without temperature fallback (same output as D). D2 / D3: CrisperWhisper 2.0 medium / large.
+    # Same --with line as D; only --candidate changes.
+    uv run --with "crisperwhisper[transformers]" --with "transformers==4.57.6" \
+      python spikes/transcription/eval.py --candidate Dnf spikes/transcription/samples/*.wav
+    uv run --with "crisperwhisper[transformers]" --with "transformers==4.57.6" \
+      python spikes/transcription/eval.py --candidate D2 spikes/transcription/samples/*.wav
+    uv run --with "crisperwhisper[transformers]" --with "transformers==4.57.6" \
+      python spikes/transcription/eval.py --candidate D3 spikes/transcription/samples/*.wav
 
     # E / E2: CrisperWhisper 2.0 turbo GGML (f16 / q5_0) via pywhispercpp (Metal wheel). Needs ffmpeg on PATH.
     uv run --with pywhispercpp==1.5.1 --with huggingface_hub --with numpy \
       python spikes/transcription/eval.py --candidate E spikes/transcription/samples/*.wav
+
+    # Ep / E2p: control for E / E2: plain segment decoding, suppression off, print_special=True
+    # (same --with line as E; --candidate Ep or E2p; segment-level timestamps only)
 
     # F: Parakeet TDT 0.6B v2 via parakeet-mlx (0.6.0+ is newer than the cutoff; 0.5.3 used)
     uv run --with "parakeet-mlx==0.5.3" \
