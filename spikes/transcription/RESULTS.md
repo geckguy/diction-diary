@@ -8,15 +8,25 @@ turbo.** It runs `nyralabs/CrisperWhisper2.0_turbo` via `crisperwhisper[transfor
 |---|---|---|
 | Fillers caught | all | all |
 | WER | 9.8% (6.2% on s1) | 14.6% |
-| RTF | 0.43 | 0.03 |
+| RTF (idle machine) | **0.20** | 0.03 |
 
 - **Why D:** word accuracy feeds every downstream metric and every coach quote, and D
   installs from PyPI with no login.
-- **The cost:** latency. Some 2-minute sessions may exceed the 90 s feedback target
-  (spec §1). Load the model eagerly at startup.
+- **The cost:** latency. A 2-minute recording takes about 25 s to transcribe, which
+  leaves about 60 s for the coach inside the 90 s target (spec §1). Load the model
+  eagerly at startup.
+- **The variant sweep confirmed D** (see "Variant sweep" below). Its sizes, runtimes
+  and Voxtral all lost to D.
 
 Task 9 implements exactly the "Both candidates" and "If D" sections below, as
 `transcribe/crisper_turbo.py`. B is the first fallback.
+
+> **RTF correction (2026-11-10).** D's first measured RTF of 0.434 was taken while
+> other model runs were sharing the machine. Four alternating re-runs on an idle
+> machine all gave 0.20: D 0.203 and 0.205, and D with `temperature_fallback=False`
+> 0.203 and 0.207, with identical words and timestamps. The per-sample figures were
+> s1 0.17 and s2 0.23. The A/B/C rows below came from their own single runs; later
+> candidates were run one at a time.
 
 ## Setup
 
@@ -41,12 +51,52 @@ Task 9 implements exactly the "Both candidates" and "If D" sections below, as
 | A | `nyrahealth/CrisperWhisper` (v1, large) via transformers 4.47.1 on MPS (greedy decoding, batch 1, fp16) | 10* / 6 | 100% | 1.344 / 0.900 / **1.093** | OK | 3.2 GB |
 | B | `amal-david/CrisperWhisper2.0_small-MLX` via `crisperwhisper-mlx` 0.2.0 | 11* / 6 | 100% | 0.030 / 0.030 / **0.030** | OK | 481 MB |
 | C | `mlx-community/whisper-large-v3-turbo` via `mlx-whisper`, with the filler-priming `initial_prompt` | 2 / 6 | 62% | 0.217 / 0.677 / 0.477 | OK | 1.6 GB |
-| D | `nyralabs/CrisperWhisper2.0_turbo` via `crisperwhisper[transformers]` 2.0.4 on MPS (fp16) | 10* / 6 | 100% | 0.337 / 0.509 / **0.434** | OK | 1.6 GB |
+| D | `nyralabs/CrisperWhisper2.0_turbo` via `crisperwhisper[transformers]` 2.0.4 on MPS (fp16) | 10* / 6 | 100% | 0.170 / 0.229 / **0.203** (idle re-run) | OK | 1.6 GB |
 
 `*` means more fillers were found than were hand-counted. Recall is capped at 100% per sample.
 
 Bars: recall ≥ 80% and RTF ≤ 0.5. **B and D pass both. A fails on speed. C fails on recall.**
-D's s2 on its own (0.509) is just over the bar.
+
+### Variant sweep
+
+Overall WER and RTF are across s1 and s2. Each variant ran one at a time.
+
+| Variant | Model and runtime | WER | RTF | Filler recall | Word timestamps | Verdict |
+|---|---|---|---|---|---|---|
+| D | CrisperWhisper 2.0 turbo, transformers | **9.8%** | 0.20 | 100% | OK | **chosen** |
+| Dnf | D with `temperature_fallback=False` | 9.8% | 0.20 | 100% | OK | Identical output and speed; fallback never fired |
+| D2 | CrisperWhisper 2.0 medium, transformers | 12.4% | 0.22 | 100% | OK | Worse words, no faster |
+| D3 | CrisperWhisper 2.0 large, transformers | 10.5% | 0.53 | 100% | OK | Over the RTF bar, no better words |
+| E / E2 | CrisperWhisper 2.0 turbo GGML (f16 / q5_0), whisper.cpp via `pywhispercpp` 1.5.1, Metal | 57.8% / 33.7% | 0.21 / 0.12 | 0% | BAD: ends up to 24 s past the audio | Unusable |
+| Ep / E2p | Same weights, plain segment decoding, `print_special=True`, suppression off | 53% / 48.9% | 0.12 / 0.08 | 15% / 8% | segments only | Unusable |
+| F | Parakeet TDT 0.6b v2, `parakeet-mlx` 0.5.3 | 12.4% | 0.02 | 54% | OK | Inconsistent: plain "uh/um" in s1, none in s2 |
+| V1 | Voxtral Mini 4B Realtime 2602 (4-bit), `mlx-audio` 0.6.2 | 21.3% | 1.07 | 0% | none | Drops fillers, too slow |
+| V2 | Voxtral Mini 3B 2507, transformers | 13.0% | 0.35 | 0% | none | Drops fillers, no word timestamps |
+
+Why the whisper.cpp runs fail:
+
+- **The GGML files do keep the `[UM]` and `[UH]` tokens,** but whisper.cpp prints them
+  only with `print_special=True`.
+- **It stops at the first `<|endoftext|>`,** which this model emits right after a
+  filler. s1 truncates to 25 words (Ep) and 4 words (E2p).
+- **Word timestamps bring the problem back:** turning on `max_len=1` and
+  `split_on_word` makes the fillers disappear again. No pywhispercpp 1.5.1
+  configuration gives both fillers and word timestamps.
+- **Ep/E2p WER is slightly pessimistic,** because literal `<|...|>` tokens stay in the
+  text.
+
+Not tried:
+
+- the `_pro` variants: their Hugging Face repos are `gated=manual`, needing nyra labs'
+  approval;
+- CoreML builds: they need Swift / WhisperKit;
+- ONNX builds: word timestamps would need custom glue;
+- Voxtral Small 24B: it does not fit in 16 GB;
+- Voxtral V1 at fp16: only the 4-bit build was run.
+
+**Only the CrisperWhisper 2.0 family, run through its own runtimes, keeps fillers
+reliably.** Voxtral and Whisper-turbo clean the fillers out. Parakeet keeps them only
+sometimes.
 
 ### The over-counts are real fillers
 
@@ -120,6 +170,9 @@ its own:
 | `temperature_fallback` default | `False` | `True` |
 | Effect | One decode pass | Retries harder audio, which can raise RTF but may improve words |
 
+On these samples the fallback never fired for D: Dnf's output is identical, at the
+same RTF.
+
 The longform strategy is the same for both: `"continuation"`, chunk 30 s, stride 26 s.
 Task 9 must use the measured setting for whichever candidate is chosen.
 
@@ -139,14 +192,18 @@ recordings. The coach call (`claude -p`) comes on top of every row below.
 
 | | B | D |
 |---|---|---|
-| Transcribing 1 min of audio | ~2 s | ~26 s |
-| Transcribing 2 min of audio | ~4 s | ~52–61 s |
-| First session after `serve` starts, if the model loads on the first transcribe | warm load not measured; the 54 s first load included the download | 24.5 s warm load + ~8 s warm-up + 52–61 s ≈ **85–94 s before the coach call** |
+| Transcribing 1 min of audio | ~2 s | ~10–14 s |
+| Transcribing 2 min of audio | ~4 s | ~20–28 s |
+| First session after `serve` starts, if the model loads on the first transcribe | warm load not measured; the 54 s first load included the download | 24.5 s warm load + ~8 s warm-up + 20–28 s ≈ **53–61 s before the coach call** |
+
+D's figures use the idle-machine RTF: 0.17 for s1 and 0.23 for s2. Contention from
+other heavy processes roughly doubled D's RTF in the spike (0.434), so Task 9's live
+test should measure D with a browser running.
 
 **Either way:** Task 9 should load the weights eagerly in the startup `ensure_model`
 thread, not lazily on the first `transcribe`.
 
-**With D:** 2-minute sessions will often miss 90 s once the coach call is added.
+**With D:** a 2-minute session leaves about 60 s for the coach call.
 
 **With B:** nearly the whole budget is left for the coach.
 
