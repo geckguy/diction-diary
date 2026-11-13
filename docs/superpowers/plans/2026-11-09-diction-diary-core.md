@@ -6,7 +6,7 @@
 
 **Architecture:** A single-process Robyn server (Python, uv) exposes a JSON API and serves a SvelteKit SPA. An in-process worker thread runs each session through ffmpeg → `Transcriber` → `analyse()` → `CoachProvider` → memory, persisting everything to SQLite in `data/`. Transcriber and coach are swappable protocols. Tests use fakes, and live tests are opt-in.
 
-**Tech Stack:** Python ≥3.12, uv, Robyn, Pydantic v2, wordfreq, sqlite3 (stdlib), ffmpeg, CrisperWhisper (per M0 result), Claude Code CLI (`claude -p`), pytest, ruff, httpx. Frontend: SvelteKit (Svelte 5, adapter-static), TypeScript, Vite, Tailwind CSS v4, Vitest, pnpm.
+**Tech Stack:** Python ≥3.12 (pinned to 3.13, the version M0 measured on), uv, Robyn, Pydantic v2, wordfreq, sqlite3 (stdlib), ffmpeg, CrisperWhisper 2.0 turbo via `crisperwhisper[transformers]` on PyTorch/MPS (the M0 decision; not MLX), Claude Code CLI (`claude -p`), pytest, ruff, httpx. Frontend: SvelteKit (Svelte 5, adapter-static), TypeScript, Vite, Tailwind CSS v4, Vitest, pnpm.
 
 **Spec:** `docs/superpowers/specs/2026-11-09-diction-diary-design.md`. Executors read the spec section each task cites.
 
@@ -25,13 +25,15 @@
 - Rubric dimensions are exactly: `clarity`, `structure`, `concision`, `vocabulary`, `confidence`, `fluency` (integers 1–5).
 - Python metric names are exactly: `duration_s`, `speaking_time_s`, `word_count`, `wpm`, `pauses_gt_1s`, `pauses_gt_2s`, `longest_pause_s`, `time_to_first_word_s`, `fillers_certain_per_min`, `fillers_candidate_per_min`, `hedges_per_min`, `repetition_count`, `unique_words`, `mtld`, `uncommon_word_ratio`, `avg_sentence_words`.
 - LLM metric names are exactly: `rubric_clarity`, `rubric_structure`, `rubric_concision`, `rubric_vocabulary`, `rubric_confidence`, `rubric_fluency`, `llm_fillers_confirmed_per_min`.
+- **Transcript token conventions** (measured in M0, `spikes/transcription/RESULTS.md`). The transcriber writes fillers as the bracketed tokens `[UM]` and `[UH]`, non-speech events as `[breath]` and `[laughter]`, and cut-off words with a trailing hyphen (`th-`). It also writes sentence punctuation and capitals. Adapters pass these through unchanged. `[UM]`/`[UH]` normalise to the fillers `um`/`uh`. Every other fully bracketed token is **non-speech**: it stays in the stored transcript, but it is not a word, and the analyser treats it as silence.
+- Finding spans (`start_idx`, `end_idx`) are always `Word.index` values into the stored transcript, never positions in a filtered list.
 - Commit messages carry no attribution or co-author trailer lines. Nothing is pushed to GitHub without the user's explicit OK.
 - `ruff check` and `ruff format --check` pass at the end of every task.
 
 ## Review Focus
 
-1. **Silent or near-empty recording** (0–4 words transcribed). `analyse()` returns zeros with no division errors, and the pipeline marks the session `failed` with `error="no_speech"` without calling the coach. This is pinned in Task 11 and Task 15.
-2. **Real transcript punctuation and casing:** `"Um,"`, `"LIKE."`, curly apostrophes (`I’d like`). Lexicon matching normalises these so that both flagging and exclusions still work. This is pinned in Task 10.
+1. **Silent or near-empty recording** (0–4 speech words transcribed; `[breath]` and other non-speech tokens don't count). `analyse()` returns zeros with no division errors, and the pipeline marks the session `failed` with `error="no_speech"` without calling the coach. This is pinned in Task 11 and Task 15.
+2. **Real transcript punctuation, casing and bracketed tokens:** `"Um,"`, `"LIKE."`, curly apostrophes (`I’d like`), and the transcriber's own `[UM]`, `[UH]`, `[breath]`. Lexicon matching normalises these so that both flagging and exclusions still work, and a `[breath]` is never counted as a word or allowed to hide a pause. This is pinned in Tasks 10 and 11.
 3. **Coach output that references things that don't exist:** finding ids that aren't in the request, or word spans past the end of the transcript. Bad entries are dropped or their spans nulled, and the review is still stored. This is pinned in Task 12.
 4. **Topic bank exhausted** (every topic already shown). The picker falls back to the least-recently-shown topics instead of raising. This is pinned in Task 7.
 5. **The local day boundary.** A session uploaded at 23:59 local belongs to that local date, and `/api/today` switches topic at local midnight, not UTC. This is pinned in Task 8.
@@ -42,11 +44,18 @@
 - **After each task, a fresh reviewer subagent** checks (a) spec and plan compliance and (b) code quality, and runs the task's verification commands itself. Findings go back to an implementer, and the task loops until the reviewer approves. Only then is it checked off.
 - **At the end of each milestone** (M0, M1, M2, M3, M4, M6; M5 = Task 16), run `superpowers:requesting-code-review` over the milestone's diff, then a manual run in the browser pane or CLI. Report to the user.
 - **Parallel lanes.** These may run concurrently because they touch disjoint files:
-  - **Lane A:** Tasks 2 → 3 → 4 → 7 → 8 → 9 → 12 → 13 → 14 → 15
-  - **Lane B:** Task 6 (topic bank content) after Task 2
+  - **Lane A:** Tasks 2 → 3 → 4 → 6a → 7 → 8 → 9 → 12 → 13 → 14 → 15
+  - **Lane B:** Task 6b (topic bank content) after Task 6a
   - **Lane C:** Tasks 10 → 11 (analyser) after Task 3
   - **Lane D:** Task 5 → Task 16 (frontend) after Task 4
-- **Human gates:** Task 1 (the user records samples and confirms the transcriber choice) and Task 16 (the user picks the design direction).
+- **Each parallel lane works in its own git worktree and branch** (`superpowers:using-git-worktrees`), cut from Lane A's tip at the lane's start. Disjoint files are not enough on their own: the lanes would still share one working tree, so Lane A's end-of-task `uv run pytest -v` and `ruff check .` would pick up another lane's half-written tests, and two agents would be committing through one index. Lanes merge back into Lane A's branch at these points, each after its own reviewer has approved:
+  - **Lane B before Task 8** (the today API serves the real `topics.json`),
+  - **Lane C before Task 14** (which consumes `normalize_token`),
+  - **Lane D** at any milestone boundary.
+- **Human gates:** Task 1 (the user records samples and confirms the transcriber choice; **done**) and Task 16 (the user picks the design direction).
+- **Things only the user can do, to ask for before the task that needs them:**
+  - **Before Task 5:** `pnpm` is not installed on the user's Mac (`node` v23 is). Ask the user to install it (`brew install pnpm` or `corepack enable pnpm`). Do not install global tools for them.
+  - **Before Task 13:** the terminal `claude` CLI must be logged in. This is a separate login from the desktop app. A `claude -p` call made while this plan was reviewed (2026-11-13) returned `is_error: true` with "OAuth session expired and could not be refreshed". That call ran inside a sandboxed shell, which may be the cause, so the check in the user's own terminal is what counts. Ask the user to run `claude` once in a terminal and confirm `claude -p "hi"` answers.
 
 ## File Structure
 
@@ -73,7 +82,7 @@ src/diction_diary/
   topics/today.py                 TodayService
   transcribe/base.py              Transcriber protocol
   transcribe/audio.py             to_wav(), probe_duration()
-  transcribe/<chosen>.py          real adapter chosen in Task 1 (e.g. crisper_mlx.py)
+  transcribe/crisper_turbo.py     real adapter: CrisperWhisper 2.0 turbo (the Task 1 decision)
   transcribe/fake.py              FakeTranscriber
   analysis/lexicon.toml           filler/hedge/starter/stopword/exclusion lists
   analysis/lexicon.py             Lexicon, load_lexicon(), normalize_token()
@@ -117,16 +126,22 @@ docs/design-system.md             chosen direction, codified (Task 16)
 
 This is throwaway code. It is not held to TDD and does not ship.
 
-- [ ] **Step 1: Ask the user (via the orchestrator) to record 3–4 samples of 60–90 s each,** speaking naturally on any topic. Then have them hand-count "um/uh/er/hmm" in each. Recording command:
+> **Status: done (2026-11-10), on branch `m0-transcription-spike`.** The user confirmed **candidate D, CrisperWhisper 2.0 turbo** (`nyralabs/CrisperWhisper2.0_turbo` via `crisperwhisper[transformers]` 2.0.4 on MPS). D was not one of the three candidates listed below; it was added during the spike, along with a wider variant sweep. Two samples were recorded instead of 3–4. What the rest of this plan takes from `RESULTS.md`:
+> - **Latency is the cost of D.** RTF 0.20, so a 2-minute recording takes about 25 s to transcribe, leaving about 60 s for the coach inside the 90 s target. The model must be loaded at startup, not on the first recording (Task 9), and the end-to-end time is checked in Task 15.
+> - **The token conventions** now in Global Constraints (Tasks 10 and 11 handle them).
+> - **`transformers` must be pinned to 4.57.6** (Task 9).
+> - **The fallback** is candidate B, then C.
+
+- [x] **Step 1: Ask the user (via the orchestrator) to record 3–4 samples of 60–90 s each,** speaking naturally on any topic. Then have them hand-count "um/uh/er/hmm" in each. Recording command:
   `ffmpeg -f avfoundation -i ":0" -t 90 -ac 1 spikes/transcription/samples/s1.wav`. QuickTime works too.
-- [ ] **Step 2: Write `eval.py`** to run each candidate on each sample. For each, it prints the transcript, the certain-filler count found, the word count, whether the word timestamps are strictly non-decreasing with `end >= start`, and the real-time factor (processing seconds / audio seconds). The candidates are:
+- [x] **Step 2: Write `eval.py`** to run each candidate on each sample. For each, it prints the transcript, the certain-filler count found, the word count, whether the word timestamps are strictly non-decreasing with `end >= start`, and the real-time factor (processing seconds / audio seconds). The candidates are:
   - **A:** `nyrahealth/CrisperWhisper` via Hugging Face transformers on MPS. Follow its model card for word timestamps.
   - **B:** the CrisperWhisper MLX conversion (`amal-david/CrisperWhisper2.0_small-MLX`), following its card.
   - **C:** `mlx-whisper` with `mlx-community/whisper-large-v3-turbo`, `word_timestamps=True`, and `initial_prompt="Umm, let me think, like, hmm... uh, so, you know, I mean—"`.
-- [ ] **Step 3: Run it.** Command: `uv run --with <candidate deps> python spikes/transcription/eval.py spikes/transcription/samples/*.wav`. The expected output is one results table per candidate.
-- [ ] **Step 4: Write `RESULTS.md`.** Include a table of filler recall vs. the hand counts, timestamp sanity, RTF and model size. Pick the candidate with the best filler recall that also has RTF ≤ 0.5 and sane timestamps. Recall ≥ 80% is the bar. If none reaches it, record that, pick the best, and flag it to the user.
-- [ ] **Step 5: Human gate.** The orchestrator shows the user the table and the recommendation. The user confirms the choice.
-- [ ] **Step 6: Commit** `spikes/transcription/{eval.py,README.md,RESULTS.md}` and `.gitignore` with the message `spike: evaluate verbatim transcribers`.
+- [x] **Step 3: Run it.** Command: `uv run --with <candidate deps> python spikes/transcription/eval.py spikes/transcription/samples/*.wav`. The expected output is one results table per candidate.
+- [x] **Step 4: Write `RESULTS.md`.** Include a table of filler recall vs. the hand counts, timestamp sanity, RTF and model size. Pick the candidate with the best filler recall that also has RTF ≤ 0.5 and sane timestamps. Recall ≥ 80% is the bar. If none reaches it, record that, pick the best, and flag it to the user.
+- [x] **Step 5: Human gate.** The orchestrator shows the user the table and the recommendation. The user confirms the choice.
+- [x] **Step 6: Commit** `spikes/transcription/{eval.py,README.md,RESULTS.md}` and `.gitignore` with the message `spike: evaluate verbatim transcribers`.
 
 ---
 
@@ -135,7 +150,7 @@ This is throwaway code. It is not held to TDD and does not ship.
 ### Task 2: Python project, config and shared models
 
 **Files:**
-- Create: `pyproject.toml`, `config.example.toml`, `src/diction_diary/__init__.py`, `src/diction_diary/config.py`, `src/diction_diary/models.py`
+- Create: `pyproject.toml`, `.python-version` (containing `3.13`), `config.example.toml`, `src/diction_diary/__init__.py`, `src/diction_diary/config.py`, `src/diction_diary/models.py`
 - Test: `tests/test_config.py`, `tests/test_models.py`
 - Modify: `.gitignore` (add `config.toml`, `web/build/`, `.pytest_cache/`, `.ruff_cache/`)
 
@@ -155,6 +170,7 @@ This is throwaway code. It is not held to TDD and does not ship.
   - `Session(id, date: date, topic_id: str, attempt: int, parent_session_id: int | None, audio_path: str, duration_s: float | None, status: SessionStatus, error: str | None, transcriber: str | None, provider: str | None, model: str | None, created_at: datetime)`
   - `TopicLogEntry(date: date, topic_id: str, action: str, at: datetime)`, with `action ∈ {shown, skipped, done}`
   - `Focus(title: str, instruction: str, from_date: date)`
+  - `ModelStatus(state: Literal["missing","downloading","loading","ready","error"], progress: float | None = None)`. It lives here, not in `transcribe/`, because the health check (Task 4) reports it before any transcriber exists (Task 9).
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -162,8 +178,8 @@ This is throwaway code. It is not held to TDD and does not ship.
 def test_defaults_when_no_file():
     c = load_config(None)
     assert (c.host, c.port) == ("127.0.0.1", 8765)
-    assert c.data_dir == Path("data")
-    assert (c.transcriber, c.provider, c.model) == ("crisper", "claude_code", "opus")
+    assert (c.data_dir, c.web_dir) == (Path("data"), Path("web/build"))
+    assert (c.transcriber, c.provider, c.model) == ("crisper_turbo", "claude_code", "opus")
     assert (c.prep_seconds, c.min_record_seconds, c.target_record_seconds,
             c.max_record_seconds, c.short_warning_seconds, c.coach_timeout_seconds) == (300, 60, 120, 180, 20, 180)
 
@@ -182,7 +198,7 @@ def test_session_status_values():
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/test_config.py tests/test_models.py -v`. Expected: it fails at import.
-- [ ] **Step 3: Implement.** In `pyproject.toml`: the script entry is `diction-diary = "diction_diary.__main__:main"`, the deps are `robyn`, `pydantic>=2`, `wordfreq`, and the dev deps are `pytest`, `ruff`, `httpx`. Register the pytest marker `live` (deselected by default via `addopts = "-m 'not live'"`). `load_config` uses `tomllib`. `config.example.toml` lists every key with its default and a one-line comment.
+- [ ] **Step 3: Implement.** In `pyproject.toml`: the script entry is `diction-diary = "diction_diary.__main__:main"`, the deps are `robyn`, `pydantic>=2`, `wordfreq`, and the dev deps are `pytest`, `ruff`, `httpx`. Register the pytest marker `live` (deselected by default via `addopts = "-m 'not live'"`). `load_config` uses `tomllib`. `config.example.toml` lists every key with its default and a one-line comment. `.python-version` pins 3.13 because that is what the M0 spike ran the speech model on; without it uv picks the newest Python on the machine, and the pinned `transformers` (Task 9) has only been proven on 3.13. `web_dir` is the built SPA that Task 4 serves; it is a config key so that tests can point the server at a stub directory.
 - [ ] **Step 4: Run** `uv run pytest -v && uv run ruff check . && uv run ruff format --check .`. Expected: PASS.
 - [ ] **Step 5: Commit** with the message `feat: project skeleton, config and shared models`.
 
@@ -264,7 +280,9 @@ This task also retires the main Robyn risk (spec §14) by proving that multipart
 - Consumes: `Config`, `connect`, `migrate`, `Repo`.
 - Produces:
   - `HealthCheck(name: str, ok: bool, detail: str, fix: str | None)`, `HealthReport(ok: bool, checks: list[HealthCheck])`
-  - `check_health(config: Config, transcriber_ready: Callable[[], bool], *, which=shutil.which, run=subprocess.run, deep: bool = False) -> HealthReport`. The check names are exactly `ffmpeg`, `claude_installed`, `claude_login` (only when `deep`), `transcriber_model`, `data_dir`.
+  - `check_health(config: Config, transcriber_status: Callable[[], ModelStatus], *, which=shutil.which, run=subprocess.run, deep: bool = False) -> HealthReport`. The check names are exactly `ffmpeg`, `claude_installed`, `claude_login` (only when `deep`), `transcriber_model`, `data_dir`.
+    - `transcriber_model` is ok when the state is `ready` or `loading`. Loading takes about half a minute at every start and must not block recording, because the worker simply waits for it. Its `detail` is the state, with the percentage while downloading (`downloading 42%`). `missing`, `downloading` and `error` are not ok.
+    - Until Task 9 adds a real transcriber, `serve` without `--dev-fakes` passes `lambda: ModelStatus("missing")`, so the M1 health panel honestly shows one failing check. `--dev-fakes` passes `ready`.
   - `AppDeps` dataclass (config, repo, clock, plus fields later tasks add with defaults of `None`), and `build_app(deps: AppDeps) -> Robyn`.
   - `api/serialize.py`: `to_json(obj) -> Any`. It converts dataclasses, dates (ISO), enums (value) and Paths.
   - CLI: `diction-diary [serve] [--config PATH] [--dev-fakes]`. `--dev-fakes` wires the fake transcriber and coach (Tasks 9 and 12; until those exist, it registers only the debug routes) and registers `/api/_debug/*` routes. Those routes are **never** registered without the flag.
@@ -272,25 +290,36 @@ This task also retires the main Robyn risk (spec §14) by proving that multipart
 - [ ] **Step 1: Write failing unit tests for `check_health`** using fake `which`/`run`:
 
 ```python
+READY = ModelStatus("ready")
+
 def test_missing_ffmpeg_gives_fix(tmp_path):
-    r = check_health(cfg(tmp_path), lambda: True, which=lambda n: None if n == "ffmpeg" else f"/bin/{n}")
+    r = check_health(cfg(tmp_path), lambda: READY, which=lambda n: None if n == "ffmpeg" else f"/bin/{n}")
     ff = next(c for c in r.checks if c.name == "ffmpeg")
     assert not ff.ok and "brew install ffmpeg" in ff.fix and r.ok is False
 
 def test_claude_login_only_checked_when_deep(tmp_path):
-    r = check_health(cfg(tmp_path), lambda: True, which=lambda n: f"/bin/{n}")
+    r = check_health(cfg(tmp_path), lambda: READY, which=lambda n: f"/bin/{n}")
     assert "claude_login" not in [c.name for c in r.checks]
 
 def test_claude_login_failure_fix_text(tmp_path):
     run = lambda *a, **k: CompletedProcess(a, 1, stdout='{"is_error": true}', stderr="")
-    r = check_health(cfg(tmp_path), lambda: True, which=lambda n: f"/bin/{n}", run=run, deep=True)
+    r = check_health(cfg(tmp_path), lambda: READY, which=lambda n: f"/bin/{n}", run=run, deep=True)
     login = next(c for c in r.checks if c.name == "claude_login")
     assert not login.ok and "Run `claude` once in a terminal to log in" in login.fix
+
+def test_transcriber_model_states(tmp_path):
+    def check(status):
+        r = check_health(cfg(tmp_path), lambda: status, which=lambda n: f"/bin/{n}")
+        return next(c for c in r.checks if c.name == "transcriber_model")
+    assert check(ModelStatus("loading")).ok and check(ModelStatus("ready")).ok
+    dl = check(ModelStatus("downloading", 0.42))
+    assert not dl.ok and "42%" in dl.detail
+    assert not check(ModelStatus("missing")).ok
 ```
 
 The deep login probe runs `claude -p "Reply with the single word OK." --model haiku --output-format json` with a 30 s timeout. It is ok when the exit code is 0 and the parsed JSON has no `is_error: true`.
 
-- [ ] **Step 2: Write failing integration tests.** In `tests/integration/conftest.py`, the `live_server` fixture writes a tmp `config.toml` (tmp data dir, a free port), starts `uv run diction-diary serve --config … --dev-fakes` as a subprocess, waits for `/api/health` to respond (with a 20 s cap), yields the base URL, then terminates the subprocess.
+- [ ] **Step 2: Write failing integration tests.** In `tests/integration/conftest.py`, the `live_server` fixture writes a tmp `config.toml` (tmp data dir, a free port, and `web_dir` pointing at a tmp directory holding a stub `index.html` that contains `DD-INDEX`), starts `uv run diction-diary serve --config … --dev-fakes` as a subprocess, waits for `/api/health` to respond (with a 20 s cap), yields the base URL, then terminates the subprocess.
 
 ```python
 def test_health_endpoint(live_server):
@@ -306,21 +335,22 @@ def test_background_thread_runs(live_server):
     assert httpx.get(f"{live_server}/api/_debug/worker-alive").json() == {"alive": True}
 
 def test_spa_index_and_deep_link_fallback(live_server):
-    # fixture places a stub web/build/index.html containing "DD-INDEX" when web/build is absent
+    # the fixture's web_dir is a tmp stub; the test never reads or writes the repo's web/build
     assert "DD-INDEX" in httpx.get(f"{live_server}/").text
     assert "DD-INDEX" in httpx.get(f"{live_server}/stats").text
     assert httpx.get(f"{live_server}/api/nope").status_code == 404
 ```
 
 - [ ] **Step 3: Run** `uv run pytest tests/test_health.py tests/integration -v`. Expected: FAIL.
-- [ ] **Step 4: Implement.** Check the current Robyn docs for: the request API (files, form data, path and query params), `startup_handler`, static directory serving, and how to force a single process and worker. A catch-all GET for non-`/api` paths returns `web/build/index.html`. The background thread is started from the startup handler. `/api/health?deep=1` triggers the deep check. Handlers stay pure in `handlers.py`, and `routes.py` only adapts the Robyn request and response. **If any of these four capabilities can't be made to work in Robyn,** stop and report to the orchestrator. It escalates to the user with FastAPI as the fallback (spec §14).
+- [ ] **Step 4: Implement.** Check the current Robyn docs for: the request API (files, form data, path and query params), `startup_handler`, static directory serving, and how to force a single process and worker. A catch-all GET for non-`/api` paths returns `index.html` from `config.web_dir`. The background thread is started from the startup handler. `/api/health?deep=1` triggers the deep check. Handlers stay pure in `handlers.py`, and `routes.py` only adapts the Robyn request and response. **If any of these four capabilities can't be made to work in Robyn,** stop and report to the orchestrator. It escalates to the user with FastAPI as the fallback (spec §14).
 - [ ] **Step 5: Run** `uv run pytest -v`. Expected: PASS.
 - [ ] **Step 6: Commit** with the message `feat: robyn app with health, spa serving and dev-fakes mode`.
 
 ### Task 5: SvelteKit skeleton, health panel and Makefile
 
 **Files:**
-- Create: `web/` (SvelteKit + TypeScript via `pnpm create svelte`/`sv create`, adapter-static with `fallback: "index.html"`, `ssr = false`, `prerender = false`), `web/vite.config.ts` (proxy `/api` → `http://127.0.0.1:8765`), Tailwind v4, Vitest + `@testing-library/svelte`, Prettier
+- Create: `web/` (SvelteKit + TypeScript via `pnpm create svelte`/`sv create`, adapter-static with `fallback: "index.html"`, `ssr = false`, `prerender = false`), `web/vite.config.ts` (proxy `/api` → `http://127.0.0.1:8765`), Tailwind v4, Vitest + `@testing-library/svelte` + `@testing-library/jest-dom` (the tests below use `toBeInTheDocument`), Prettier
+- **Prerequisite:** `pnpm --version` must work. It did not on the user's Mac when this plan was reviewed; see the orchestration rules. Scaffold non-interactively (check `sv create --help` for the template, types, add-on and install flags), because an implementer subagent cannot answer prompts.
 - Create: `web/src/lib/api.ts`, `web/src/lib/components/HealthPanel.svelte`, `web/src/routes/+page.svelte`, `Makefile`
 - Test: `web/src/lib/api.test.ts`, `web/src/lib/components/HealthPanel.test.ts`
 
@@ -357,17 +387,49 @@ test('HealthPanel shows fix text for failing checks only', () => {
 
 ## M2 — Topics
 
-### Task 6: Curated topic bank (Lane B, runs in parallel)
+### Task 6a: Topic bank loader (Lane A)
+
+The loader is split from the content because Tasks 7 and 8 import `Topic`, `DOMAINS`, `FORMATS` and `load_bank` from it. Writing 700 topics is the slow part and must not hold them up.
 
 **Files:**
-- Create: `src/diction_diary/topics/bank.py`, `src/diction_diary/topics/topics.json`
-- Test: `tests/topics/test_bank.py`
+- Create: `src/diction_diary/topics/bank.py`, `tests/topics/conftest.py`
+- Test: `tests/topics/test_bank_loader.py`
 
 **Interfaces:**
 - Produces:
   - `Topic(id: str, prompt: str, domain: str, format: str, familiarity: str, primer: str | None)`
   - `DOMAINS: tuple[str, ...]`, `FORMATS: tuple[str, ...]` (exactly as in Global Constraints)
-  - `load_bank(path: Path | None = None) -> list[Topic]`, which raises `ValueError` on any invalid entry
+  - `load_bank(path: Path | None = None) -> list[Topic]`, which raises `ValueError` naming the offending id on any invalid entry. With `None` it reads the packaged `topics/topics.json`.
+  - In `tests/topics/conftest.py`: `synthetic_bank() -> list[Topic]`, 420 topics covering every domain × format, 4 each (2 `known`, 2 `new` with a primer), with ids `t0001`… The picker and TodayService unit tests (Tasks 7 and 8) use this bank, never the real file, so they don't depend on Task 6b and don't change when the content does.
+
+- [ ] **Step 1: Write failing tests,** each loading a small JSON file written to `tmp_path`.
+
+```python
+def test_loads_valid_entries(tmp_path): ...       # one known, one new with a primer → two Topics with every field intact
+def test_rejects_unknown_domain(tmp_path): ...    # domain "cooking" → ValueError that names the entry's id
+def test_rejects_unknown_format(tmp_path): ...
+def test_new_requires_primer(tmp_path): ...       # familiarity "new", primer null → ValueError
+def test_known_forbids_primer(tmp_path): ...
+def test_rejects_duplicate_ids(tmp_path): ...
+def test_synthetic_bank_shape():
+    b = synthetic_bank()
+    assert len(b) == 420 and {t.domain for t in b} == set(DOMAINS) and {t.format for t in b} == set(FORMATS)
+```
+
+- [ ] **Step 2: Run** `uv run pytest tests/topics/test_bank_loader.py -v`. Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** the tests. Expected: PASS.
+- [ ] **Step 5: Commit** with the message `feat: topic bank loader`.
+
+### Task 6b: Curated topic bank content (Lane B, runs in parallel)
+
+**Files:**
+- Create: `src/diction_diary/topics/topics.json`
+- Test: `tests/topics/test_bank.py`
+
+**Interfaces:**
+- Consumes: `load_bank`, `DOMAINS`, `FORMATS` (Task 6a).
+- Produces: the packaged `topics.json`. This lane merges into Lane A before Task 8.
 
 - [ ] **Step 1: Write failing tests against the real `topics.json`.**
 
@@ -394,10 +456,9 @@ def test_not_data_science_heavy():
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/topics/test_bank.py -v`. Expected: FAIL (no file).
-- [ ] **Step 3: Implement `load_bank`** with validation.
-- [ ] **Step 4: Write `topics.json`** in batches, about 47 topics per domain, spread across all 7 formats, roughly 40% `new`. Prompts are one sentence and specific, inviting a 1–2 minute answer. `argue` prompts name the side ("Argue that…"). `story` prompts ask for a personal or imagined narrative. `explain` prompts can be answered without notes. Avoid clichés such as social-media-good-or-bad, AI ethics in general, and "describe your favourite X" repeated across domains.
-- [ ] **Step 5: Run** the tests. Expected: PASS. Then print 30 random topics for the reviewer to judge quality.
-- [ ] **Step 6: Commit** with the message `feat: curated topic bank`.
+- [ ] **Step 3: Write `topics.json`** in batches, about 47 topics per domain, spread across all 7 formats, roughly 40% `new`. Prompts are one sentence and specific, inviting a 1–2 minute answer. `argue` prompts name the side ("Argue that…"). `story` prompts ask for a personal or imagined narrative. `explain` prompts can be answered without notes. Avoid clichés such as social-media-good-or-bad, AI ethics in general, and "describe your favourite X" repeated across domains.
+- [ ] **Step 4: Run** the tests. Expected: PASS. Then print 30 random topics for the reviewer to judge quality.
+- [ ] **Step 5: Commit** with the message `feat: curated topic bank`.
 
 ### Task 7: Topic picker
 
@@ -430,7 +491,7 @@ rng         = random.Random(f"{day.isoformat()}#{len(history)}")
 choice      = rng.choices(candidates, weights=[balance*weakness*avoidance], k=1)[0]
 ```
 
-- [ ] **Step 1: Write failing tests.**
+- [ ] **Step 1: Write failing tests.** `B` is `synthetic_bank()` from Task 6a. `pick_topic` orders history by each entry's `at`, not by list position (`H_all` below is deliberately newest-first).
 
 ```python
 def test_deterministic():        assert pick_topic(B, H, {}, D) == pick_topic(B, H, {}, D)
@@ -480,6 +541,7 @@ Fill in the `...` from their comments.
     - `.get_today() -> TodayView`: logs `shown` on the day's first call
     - `.skip() -> TodayView`: logs `skipped` for the current topic, picks and logs the next one
     - `.topic(id: str) -> Topic | None`
+    - `get_today` and `skip` run under one service-level `threading.Lock`. Robyn runs sync handlers on a thread pool, and the pick is "read the log, then write to it". Without the lock, two first requests of the day (two tabs, or a page that fetches twice) can each see no topic yet, and the second can draw from a history one entry longer and log a different topic, so the day's topic changes on refresh.
   - `format_scores(repo, bank_by_id) -> dict[str, FormatScore]`: mean of the six `rubric_*` metrics per session, averaged per topic format
   - `compute_streak(dates: list[date], today: date) -> Streak`: current counts consecutive days ending today, **or ending yesterday if today has no session yet**
   - API: `GET /api/today` and `POST /api/today/skip`, both returning `to_json(TodayView)`. The topic's current-day choice is the most recent `shown` entry for today's date.
@@ -503,7 +565,12 @@ def test_streak():
     assert compute_streak([d - timedelta(days=3)], d) == Streak(0, 1)
     assert compute_streak([d-timedelta(days=9), d-timedelta(days=8), d-timedelta(days=7), d], d) == Streak(1, 3)
 def test_last_focus_comes_from_latest_review(svc, repo): ...  # save a review dated yesterday → view.last_focus.title matches
+def test_concurrent_first_requests_agree(svc, repo):
+    with ThreadPoolExecutor(8) as ex: ids = {v.topic.id for v in ex.map(lambda _: svc.get_today(), range(8))}
+    assert len(ids) == 1 and [e.action for e in repo.topic_log()] == ["shown"]
 ```
+
+The `bank` and `svc` fixtures use `synthetic_bank()`. Only the integration test below reads the real `topics.json`, which is why Lane B merges before this task.
 
 The integration test: `GET /api/today` returns 200 with keys `date, topic, last_focus, streak, sessions_today`, and `POST /api/today/skip` returns a different `topic.id`.
 
@@ -521,17 +588,19 @@ The integration test: `GET /api/today` returns 200 with keys `date, topic, last_
 ### Task 9: Audio conversion and transcriber adapters
 
 **Files:**
-- Create: `src/diction_diary/transcribe/base.py`, `src/diction_diary/transcribe/audio.py`, `src/diction_diary/transcribe/<chosen>.py` (named for the Task 1 winner, e.g. `crisper_mlx.py`), `src/diction_diary/transcribe/fake.py`, `tests/fixtures/audio/fillers_say.wav` (generated by `say -o … --data-format=LEI16@16000 "Um, so, I think, uh, the thing is, like, hmm, it works."`)
-- Modify: `pyproject.toml` (the chosen candidate's deps), `src/diction_diary/__main__.py` (choose the transcriber from `config.transcriber`; `--dev-fakes` uses the fake)
+- Create: `src/diction_diary/transcribe/base.py`, `src/diction_diary/transcribe/audio.py`, `src/diction_diary/transcribe/crisper_turbo.py`, `src/diction_diary/transcribe/fake.py`, `tests/fixtures/audio/fillers_say.wav` (generated by `say -o … --data-format=LEI16@16000 "Um, so, I think, uh, the thing is, like, hmm, it works."`)
+- Modify: `pyproject.toml` (add `crisperwhisper[transformers]==2.0.4` and `transformers==4.57.6`; the pin is required, because the package allows newer versions and transformers 5.x crashes in `generate`), `src/diction_diary/__main__.py` (choose the transcriber from `config.transcriber`; `--dev-fakes` uses the fake)
 - Test: `tests/transcribe/test_audio.py`, `tests/transcribe/test_fake.py`, `tests/transcribe/test_live.py` (marked `live`)
 
 **Interfaces:**
 - Produces:
   - `Transcriber` protocol: `name: str`, `is_ready() -> bool`, `ensure_model(progress: Callable[[float], None] | None = None) -> None`, `transcribe(wav: Path) -> Transcript`
   - `AudioError(Exception)`, `to_wav(src: Path, dst: Path) -> None` (ffmpeg to 16 kHz mono s16le), `probe_duration(path: Path) -> float` (ffprobe, seconds)
-  - `FakeTranscriber(transcript: Transcript | None = None)`: always ready, returns a copy of the transcript. It defaults to `fake_transcript()`, a canned ~60-word transcript with 0.3 s word spacing that contains "um", "like" and "I think", for dev-fakes.
-  - `ModelStatus(state: Literal["missing","downloading","ready","error"], progress: float | None)` and `Transcriber.status() -> ModelStatus`. `serve` calls `ensure_model` in a background thread at startup, and the `transcriber_model` health check reports `downloading 42%` while it runs (spec §4.2).
-  - `make_transcriber(config: Config) -> Transcriber`, a factory keyed on `config.transcriber`
+  - `FakeTranscriber(transcript: Transcript | None = None)`: always ready, returns a copy of the transcript. It defaults to `fake_transcript()`, a canned ~60-word transcript with 0.3 s word spacing that contains `[UM]`, "like" and "I think", written in the real transcriber's conventions, for dev-fakes.
+  - `Transcriber.status() -> ModelStatus` (`ModelStatus` is in `models.py`, from Task 2). `__main__` passes `transcriber.status` to `check_health` in place of Task 4's placeholder.
+  - **`ensure_model` downloads the weights if they are missing, then loads the model into memory and runs the warm-up.** `serve` calls it in a background thread at startup, moving through `downloading` → `loading` → `ready`. This is the M0 finding: a warm load plus warm-up takes about 30 s, so loading on the first recording instead would push that session to roughly a minute before the coach even starts.
+  - `is_ready()` is `status().state == "ready"`, meaning loaded, not merely downloaded. `transcribe()` called before that waits on the load lock; it does not start a second load.
+  - `make_transcriber(config: Config) -> Transcriber`, a factory keyed on `config.transcriber` (`crisper_turbo`). It imports the adapter module only for that key, and the adapter imports `crisperwhisper` and `torch` only inside `ensure_model`. `--dev-fakes` and the test suite must never import torch: it adds seconds to every start, and the integration fixture waits at most 20 s.
 
 - [ ] **Step 1: Write failing tests.**
 
@@ -552,15 +621,20 @@ def test_to_wav_garbage_raises(tmp_path):
 def test_real_transcriber_keeps_fillers():
     t = make_transcriber(load_config(None)); t.ensure_model()
     out = t.transcribe(FIXTURES / "audio/fillers_say.wav")
-    words = [w.text.lower().strip(",.") for w in out.words]
-    assert "um" in words or "uh" in words
+    words = [w.text for w in out.words]
+    assert "[UM]" in words and "[UH]" in words        # fillers arrive as bracketed tokens, passed through unchanged
+    assert all(w == w.strip() for w in words) and [w.index for w in out.words] == list(range(len(words)))
     assert all(b.start >= a.start and b.end >= b.start for a, b in zip(out.words, out.words[1:]))
+    assert t.status().state == "ready"
 ```
 
+The fixture was run through the chosen model while this plan was reviewed. It gave `[UM] so I think [UH] the thing is like [UM] it works.`, so the assertion holds for synthetic speech. Note that the spoken "hmm" comes out as `[UM]`.
+
 - [ ] **Step 2: Run** `uv run pytest tests/transcribe -v`. Expected: FAIL.
-- [ ] **Step 3: Implement.** The real adapter follows `spikes/transcription/RESULTS.md`. Load the model lazily, once, behind a lock. Map the model's word output to `Word`, renumbering indices from 0. `is_ready()` reports whether the weights are present locally.
+- [ ] **Step 3: Implement.** The real adapter follows the "Both candidates" and "If D" sections of `spikes/transcription/RESULTS.md` exactly: the download and readiness checks, the load and transcribe calls, and the measured decoding settings. Load once, behind a lock. Map the model's word output to `Word`: strip the text, renumber indices from 0, clamp `end` to the audio duration, set `confidence=None`. Do not rewrite or drop the bracketed tokens.
 - [ ] **Step 4: Run** `uv run pytest tests/transcribe -v`, then `uv run pytest -m live tests/transcribe -v`. Expected: PASS for both.
-- [ ] **Step 5: Commit** with the message `feat: audio normalisation and transcriber adapters`.
+- [ ] **Step 5: Measure on a real 2–3 minute recording,** with a browser open, since the spike only covered clips up to 66 s on an idle machine: the warm load time, the transcribe time and RTF, and peak memory. Add the numbers to `spikes/transcription/RESULTS.md` under a "Task 9 measurements" heading. If RTF is above 0.35, report it to the orchestrator before going on. That is the point where a 2-minute recording leaves the coach under 50 s, and the user may prefer fallback B.
+- [ ] **Step 6: Commit** with the message `feat: audio normalisation and transcriber adapters`.
 
 ---
 
@@ -575,10 +649,12 @@ def test_real_transcriber_keeps_fillers():
 **Interfaces:**
 - Consumes: `Word`, `Finding`.
 - Produces:
-  - `normalize_token(text: str) -> str`: lowercases, maps `’‘` to `'`, strips leading and trailing punctuation except internal apostrophes
+  - `normalize_token(text: str) -> str`: lowercases, maps `’‘` to `'`, strips leading and trailing punctuation except internal apostrophes. Square brackets and a trailing hyphen count as punctuation, so `[UM]` → `um` and `th-` → `th`.
+  - `is_nonspeech(text: str, lex: Lexicon) -> bool`: true for a token fully wrapped in square brackets whose inner text is not a certain filler. So `[breath]`, `[laughter]` and any event token a future model adds are non-speech, and `[UM]`/`[UH]` are not. It is a rule, not a list, so an unknown event token can never be counted as a word.
+  - `speech_words(words: list[Word], lex: Lexicon) -> list[Word]`: drops non-speech tokens and leaves every remaining `Word.index` unchanged. All analysis in Tasks 10 and 11 runs on this list.
   - `Lexicon(fillers_certain, fillers_candidate, hedges, starters, stopwords, exclusions: dict[str, list[str]])`, where phrase lists are lists of token tuples
   - `load_lexicon(path: Path | None = None) -> Lexicon`
-  - `find_fillers_and_hedges(words: list[Word], lex: Lexicon) -> list[Finding]`: greedy longest match, left to right, no overlapping spans. All results have `source="python"`, and `kind` is `filler` (with `confidence` `high` or `candidate`) or `hedge`.
+  - `find_fillers_and_hedges(words: list[Word], lex: Lexicon) -> list[Finding]`: greedy longest match, left to right, no overlapping spans. Spans are the matched words' `Word.index` values, not list positions. All results have `source="python"`, and `kind` is `filler` (with `confidence` `high` or `candidate`) or `hedge`.
 
 The `lexicon.toml` contents. These are decisions; "kind of" and "sort of" are classified as **hedges only**.
 
@@ -592,7 +668,7 @@ terms = ["i think", "maybe", "probably", "just", "i guess", "sort of", "kind of"
 terms = ["so", "and", "but", "um", "uh", "like", "basically", "okay"]
 [exclusions]   # candidate/hedge occurrences inside these phrases are NOT flagged
 like  = ["i'd like", "would like", "like to", "looks like", "look like", "something like", "just like"]
-so    = ["so far", "so much", "so many", "so that", "and so on", "or so"]
+so    = ["so far so good", "so far", "so much", "so many", "so that", "and so on", "or so"]
 right = ["right now", "right away", "the right", "all right"]
 just  = ["just in time", "just like"]
 [stopwords]
@@ -615,7 +691,17 @@ def test_multiword_candidates():        assert kinds("you know what I mean") == 
 def test_just_in_time_vs_hedge():       assert kinds("just in time") == [] and kinds("it's just hard") == [("hedge","just",1,1,None)]
 def test_case_and_punctuation():        assert kinds("UM. Uh…") == [("filler","um",0,0,"high"), ("filler","uh",1,1,"high")]
 def test_empty():                       assert kinds("") == []
+def test_bracketed_filler_tokens():     assert kinds("[UM] so [UH]") == [
+        ("filler","um",0,0,"high"), ("filler","so",1,1,"candidate"), ("filler","uh",2,2,"high")]
+def test_nonspeech_rule():
+    assert [is_nonspeech(t, LEX) for t in ("[breath]", "[laughter]", "[UM]", "breath")] == [True, True, False, False]
+def test_spans_use_word_index():        # the breath is dropped, but indices still point into the stored transcript
+    ws = speech_words(W("I [breath] um think"), LEX)
+    assert [w.index for w in ws] == [0, 2, 3]
+    assert [(f.term, f.start_idx, f.end_idx) for f in find_fillers_and_hedges(ws, LEX)] == [("um", 2, 2)]
 ```
+
+`test_so_far_so_good` needs the whole-phrase exclusion added to the lexicon above: `so far` alone covers only the first "so", and the second would be flagged.
 
 - [ ] **Step 2: Run** `uv run pytest tests/analysis/test_phrases.py -v`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -631,14 +717,14 @@ def test_empty():                       assert kinds("") == []
 **Interfaces:**
 - Consumes: Task 10 functions, `Word`, `Transcript`, `Finding`, `AnalysisResult`.
 - Produces:
-  - `timing_metrics(words: list[Word], duration_s: float) -> dict[str, float]`, returning exactly `duration_s`, `speaking_time_s` (last.end − first.start), `word_count`, `wpm`, `pauses_gt_1s`, `pauses_gt_2s`, `longest_pause_s`, `time_to_first_word_s`. A pause is `next.start − prev.end`.
+  - `timing_metrics(words: list[Word], duration_s: float) -> dict[str, float]`, returning exactly `duration_s`, `speaking_time_s` (last.end − first.start), `word_count`, `wpm`, `pauses_gt_1s`, `pauses_gt_2s`, `longest_pause_s`, `time_to_first_word_s`. A pause is `next.start − prev.end` between consecutive **speech** words, so a `[breath]` in the middle of a pause does not split it in two.
   - `find_repetition(words, lex) -> list[Finding]`, with these kinds:
     - `repetition`: an identical normalised token immediately repeated, excluding certain fillers
     - `restart`: a 2–3 token sequence immediately repeated
     - `overused`: every occurrence of a non-stopword token with count ≥ max(3, 2% of word_count), or of a non-stopword bigram with count ≥ 3
-  - `mtld(tokens: list[str], threshold: float = 0.72) -> float`: the standard bidirectional MTLD, returning 0.0 for fewer than 10 tokens. `vocabulary_metrics(words, lex) -> dict` returns `unique_words`, `mtld`, and `uncommon_word_ratio` (the share of non-stopword tokens with `wordfreq.zipf_frequency(w, "en") < 3.5`).
-  - `split_sentences(words) -> list[tuple[int, int]]`: splits after a token ending in `.?!` or before a gap > 0.7 s. `structure_findings(words, lex) -> tuple[dict, list[Finding]]` returns `avg_sentence_words`, plus `starter` findings on every sentence-initial starter term used to open **≥ 3** sentences.
-  - `analyse(transcript: Transcript, duration_s: float, lex: Lexicon | None = None) -> AnalysisResult`. It returns all 16 Python metric names. The per-minute rates divide by `speaking_time_s / 60`, and are 0.0 when that is 0. `repetition_count` counts the `repetition` + `restart` findings.
+  - `mtld(tokens: list[str], threshold: float = 0.72) -> float`: the standard bidirectional MTLD, returning 0.0 for fewer than 10 tokens. `vocabulary_metrics(words, lex) -> dict` returns `unique_words`, `mtld`, and `uncommon_word_ratio` (the share of non-stopword tokens with `wordfreq.zipf_frequency(w, "en") < 3.5`). All three leave out certain fillers, so that saying "um" less does not show up as a better vocabulary.
+  - `split_sentences(words) -> list[tuple[int, int]]` (inclusive `Word.index` spans): splits after a token ending in `.?!`. **Only if the transcript has no such token at all** does it fall back to splitting before a gap > 0.7 s. The chosen transcriber punctuates, and in the user's two M0 recordings 16 of the 22 pauses over 0.7 s fell mid-sentence, mostly next to a filler. In the first recording, splitting on both gives 18 "sentences" where the punctuation marks 7, turning an average of 19 words per sentence into 7. The fallback keeps a transcriber that doesn't punctuate usable. `structure_findings(words, lex) -> tuple[dict, list[Finding]]` returns `avg_sentence_words`, plus `starter` findings on every sentence-initial starter term used to open **≥ 3** sentences.
+  - `analyse(transcript: Transcript, duration_s: float, lex: Lexicon | None = None) -> AnalysisResult`. It calls `speech_words` once and computes every metric and finding from that list, so `word_count` and everything derived from it exclude non-speech tokens. It returns all 16 Python metric names. The per-minute rates divide by `speaking_time_s / 60`, and are 0.0 when that is 0. `repetition_count` counts the `repetition` + `restart` findings.
 
 - [ ] **Step 1: Write failing tests.** These include:
 
@@ -657,6 +743,15 @@ def test_mtld_orders_diversity():
 def test_mtld_short_is_zero():  assert mtld("a b c".split()) == 0.0
 def test_starters_need_three(): # "So a. So b. So c." → 3 starter findings; "So a. So b." → 0
     ...
+def test_sentences_split_on_punctuation_not_pauses():   # a 0.9 s pause before "home." is not a sentence break
+    ws = [w(0,"I",0.0,0.2), w(1,"went",0.2,0.5), w(2,"home.",1.4,1.8), w(3,"Then",1.9,2.1), w(4,"slept.",2.1,2.5)]
+    assert split_sentences(ws) == [(0, 2), (3, 4)]
+def test_sentences_fall_back_to_pauses_without_punctuation():
+    assert split_sentences([w(0,"I",0.0,0.2), w(1,"went",0.2,0.5), w(2,"home",1.4,1.8)]) == [(0, 1), (2, 2)]
+def test_nonspeech_is_silence_not_a_word():             # timings taken from the M0 recording
+    ws = [w(0,"up",31.9,32.16), w(1,"[breath]",32.48,32.58), w(2,"we",33.54,33.7)]
+    m = analyse(Transcript("up [breath] we", ws, "en"), duration_s=40.0).metrics
+    assert m["word_count"] == 2 and m["pauses_gt_1s"] == 1 and m["longest_pause_s"] == pytest.approx(1.38)
 def test_empty_transcript_all_zero():
     r = analyse(Transcript("", [], "en"), duration_s=12.0)
     assert set(r.metrics) == set(PY_METRICS) and r.findings == []
@@ -667,6 +762,10 @@ def test_fixture_expectations(name):   # each fixture's expected ranges/counts h
 ```
 
 `PY_METRICS` is the Global Constraints list. Fill in the `...` from their comments and the fixture files.
+
+**Write the fixtures the way the transcriber writes.** `filler_heavy.json` uses `[UM]` and `[UH]` rather than "um" and "uh", and includes at least one `[breath]` and one cut-off word (`th-`). All three fixtures have sentence punctuation and capitalised sentence starts. A fixture in clean, invented text would pass while the real output broke.
+
+**Local check on real output (not a test, nothing committed).** If `spikes/transcription/out/D.json` exists, run `analyse()` over its two transcripts and show the reviewer the metrics and findings. That file is the user's own speech and is gitignored: read it, and copy nothing from it into fixtures or tests. This is the only contact between the analyser and real transcriber output before Task 15.
 
 - [ ] **Step 2: Run** `uv run pytest tests/analysis -v`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -777,7 +876,11 @@ Pause markers are inserted for gaps > 1.0 s, formatted to one decimal place. Fin
   - `build_command(self, schema: dict) -> list[str]`
   - `parse_output(stdout: str) -> ReviewResponse`
 
-- [ ] **Step 1: Verify the CLI contract by hand.** Run `claude --help` and one real `claude -p --output-format json --json-schema '<small schema>' --no-session-persistence` call. Record, in a module docstring, the flag that disables tools and the JSON field that carries structured output (e.g. `structured_output` vs. `result`).
+- [ ] **Step 1: Verify the CLI contract by hand.** The user must be logged in first (see the orchestration rules). Make real `claude -p --output-format json --json-schema … --no-session-persistence` calls and record the answers to these in the module docstring:
+  - **Which JSON field carries the structured output** (e.g. `structured_output` vs. `result`).
+  - **Does the real schema work?** Pass `review_json_schema()` itself, not a toy schema. Pydantic's output uses `$defs`/`$ref`, `minItems`/`maxItems` and `minimum`/`maximum`, and those are the parts that could be rejected.
+  - **Do the isolation flags work with the user's normal login?** The coach must be a bare model call, not a copy of the user's coding agent. Without isolation, `claude -p` loads the user's own setup: on this Mac that is a session-start hook that injects several pages of instructions, plus plugins, skills, MCP servers and memory. That costs time on every review and can pull the reply off task, and every other person who clones the repo has a different setup. These flags all exist in `claude --help` (2.1.319): `--tools ""` (no tools), `--setting-sources ""` (no user, project or local settings, so no hooks or plugins), `--strict-mcp-config` (no MCP servers), `--disable-slash-commands` (no skills), and `--system-prompt "<one line>"` (replaces the coding-agent system prompt). Compare one call with them and one without: `duration_ms`, the input token counts in `usage`, and whether the output is still valid. Keep every flag that works, and write down why any is dropped. **Do not use `--bare`:** it ignores the OAuth login and requires an API key.
+  - **What a failed login looks like.** A logged-out call returns JSON with `is_error: true` and the reason in `result`. Record the exit code.
 - [ ] **Step 2: Write failing tests with a fake `runner`.**
 
 ```python
@@ -785,11 +888,13 @@ def test_command_shape():
     cmd = ClaudeCodeProvider(model="opus").build_command({"type":"object"})
     assert cmd[:2] == ["claude","-p"] and ["--model","opus"] == cmd[cmd.index("--model"):cmd.index("--model")+2]
     assert "--json-schema" in cmd and "--no-session-persistence" in cmd and ("--output-format","json") == tuple(cmd[cmd.index("--output-format"):][:2])
+    assert cmd[cmd.index("--tools") + 1] == ""       # plus each isolation flag that Step 1 kept
 def test_prompt_sent_on_stdin(): # runner captures input= ; assert "expect false positives" in it
 def test_success():              assert ClaudeCodeProvider(runner=ok_runner(fake_review())).review(REQ).gist == fake_review().gist
 def test_timeout_then_success(): # runner raises TimeoutExpired once, then ok → returns review; runner called twice
 def test_invalid_twice_raises(): # runner returns '{"result": "not json"}' twice → CoachError(kind="invalid"); called twice
 def test_nonzero_exit_kind():    # returncode 1 twice → CoachError(kind="exit")
+def test_is_error_carries_reason(): # stdout '{"is_error": true, "result": "OAuth session expired"}' → CoachError(kind="exit") whose message contains "OAuth session expired"
 @pytest.mark.live
 def test_live_review():          assert 1 <= ClaudeCodeProvider().review(SMALL_REAL_REQ).rubric.clarity <= 5
 ```
@@ -816,7 +921,7 @@ def test_live_review():          assert 1 <= ClaudeCodeProvider().review(SMALL_R
     - `filler_terms` holds confirmed and added filler counts per term per week, aligned with `weeks`
     - `focus_follow_rate` = (yes + 0.5·partly) / (count of verdicts excluding n/a)
   - `save_notebook(repo: Repo, data_dir: Path, session_id: int | None, content: str) -> int`: stores a version, then writes `data_dir/notebook.md` atomically (tmp + `os.replace`)
-  - `stem(token: str) -> str`: strips one of `ing`, `ed`, `es`, `s` when `len > 4`
+  - `stem(token: str) -> str`: strips one of `ing`, `ed`, `es`, `s` when `len > 4`, then strips a trailing `e` if at least 3 letters remain (`like` → `lik`, `the` stays). The second step is what makes `leverage` and `leveraging` meet at `leverag`; without it they stem to `leverage` and `leverag`, and `test_adoption_matching` below fails.
   - `update_adoption(repo: Repo, session_id: int, transcript: Transcript) -> int`: for each open suggestion from earlier sessions, a match means every stemmed token of `suggested` appears as a contiguous stemmed-token run in the transcript. It records the adoption and returns the number of matches.
 
 - [ ] **Step 1: Write failing tests.**
@@ -835,6 +940,9 @@ def test_adoption_matching(repo):
     # suggestions from session 1: "pivotal", "leverage", "pivot"; session 2 transcript: "It was Pivotal, leveraging ..."
     assert update_adoption(repo, 2, T("It was Pivotal, leveraging the data")) == 2   # pivotal + leverage; not pivot
 def test_adoption_ignores_same_session(repo): # suggestion saved on session 2, transcript of session 2 contains it → 0
+def test_stem():
+    assert stem("leverage") == stem("leveraging") == "leverag" and stem("liked") == stem("likes") == stem("like")
+    assert stem("pivot") != stem("pivotal") and stem("data") == "data"
 ```
 
 - [ ] **Step 2: Run** `uv run pytest tests/memory -v`. Expected: FAIL.
@@ -853,7 +961,7 @@ def test_adoption_ignores_same_session(repo): # suggestion saved on session 2, t
 - Consumes: everything above.
 - Produces:
   - `Pipeline(repo, transcriber, coach, bank_by_id, config, clock)`, with `.process(session_id: int) -> None`. It resumes from the session's current status:
-    1. `recorded`/`transcribing` → set `transcribing`; `to_wav` into a tmp dir; `transcribe`; `save_transcript`; `set_session_meta(duration_s=probe_duration(audio), transcriber=…)`. **If the word count is < 5, set `failed` with `error="no_speech"` and stop.**
+    1. `recorded`/`transcribing` → set `transcribing`; `to_wav` into a tmp dir; `transcribe`; `save_transcript`; `set_session_meta(duration_s=probe_duration(audio), transcriber=…)`. **If there are fewer than 5 speech words (`len(speech_words(...))`, so five breaths are not speech), set `failed` with `error="no_speech"` and stop.**
     2. → set `analysing`; `analyse`; `replace_findings(python)` and `replace_metrics(python)`; build the `ReviewRequest`: findings with their repo ids, `latest_notebook`, `build_digest`, `recent_review_summaries(5, date)`, `last_focus_before(date)`, and the parent's review if `attempt > 1`.
     3. `coach.review`, then `sanitize_review`. Then:
        - `set_verdict` for each verdict
@@ -867,7 +975,7 @@ def test_adoption_ignores_same_session(repo): # suggestion saved on session 2, t
     - Any other exception: set `failed` with `error="internal"`, logged with a traceback.
   - `Worker(pipeline)`: `.start()` (daemon thread; re-queues sessions in `recorded`/`transcribing`/`analysing` on start), `.enqueue(id)`, `.stop()`. It processes strictly one at a time.
   - **Session API:**
-    - `POST /api/sessions` takes multipart `audio` (≤ 25 MB, otherwise 413), `topic_id` (must exist in the bank, otherwise 400) and an optional `parent_session_id`. The attempt number is the parent's attempt + 1, and the session takes the parent's topic. The date comes from `clock()`. Audio is saved to `data/audio/{date}_s{id:04d}.{ext}`, where `ext` comes from the content type (`webm`/`mp4`/`m4a`/`ogg`/`wav`; anything else → 415). The session is enqueued and the response is `201 {"id": n}`.
+    - `POST /api/sessions` takes multipart `audio` (≤ 25 MB, otherwise 413), `topic_id` (must exist in the bank, otherwise 400) and an optional `parent_session_id`. The attempt number is the parent's attempt + 1, and the session takes the parent's topic. The date comes from `clock()`. Audio is saved to `data/audio/{date}_s{id:04d}.{ext}`, where `ext` comes from the content type (`webm`/`mp4`/`m4a`/`ogg`/`wav`; anything else → 415). Match on the media type only and ignore parameters: browsers send `audio/webm;codecs=opus` and `audio/mp4;codecs=mp4a.40.2`, not the bare type, and an exact match would reject every real recording with 415. The session is enqueued and the response is `201 {"id": n}`.
     - `GET /api/sessions/{id}` returns `{id, date, attempt, parent_session_id, status, error, duration_s, topic, transcript, findings, metrics: {python: {…}, llm: {…}}, review}`, or 404.
     - `POST /api/sessions/{id}/retry` requires a status of `failed` (except `no_speech`) or `coach_pending`. It resets the status (`coach_pending` → `analysing`; `failed` → `recorded`), enqueues the session and returns 202. Any other status gets 409.
     - `GET /api/sessions/{id}/audio` returns the bytes, with the content type derived from the file extension.
@@ -902,6 +1010,7 @@ def test_upload_to_done(live_server, webm_tone):
 def test_retry_conflict(live_server, done_sid): assert httpx.post(f"{live_server}/api/sessions/{done_sid}/retry").status_code == 409
 def test_bad_topic_400(live_server, webm_tone): ...
 def test_unsupported_type_415(live_server): ...
+def test_content_type_with_codecs_accepted(live_server, webm_tone): ...   # "audio/webm;codecs=opus" → 201
 def test_two_quick_uploads_both_finish(live_server, webm_tone): ...
 ```
 
@@ -909,6 +1018,7 @@ def test_two_quick_uploads_both_finish(live_server, webm_tone): ...
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `uv run pytest -v`. Expected: PASS.
 - [ ] **Step 5: Real end-to-end check.** Record a 60–90 s clip. Run `uv run diction-diary process <clip>` and confirm that a real Claude review prints and that `data/notebook.md` exists. Share the printed review with the user.
+- [ ] **Step 5b: Check the 90-second target** (spec §1), which M0 showed is tight. `process` prints the seconds spent in each stage: convert, transcribe, analyse, coach. Then time one upload through the running server, with the model already loaded, from the upload to `done`, on a recording of about 2 minutes. Report the stage times to the user. If the total is over 90 s, do not tune anything silently. Give the user the measured options: `model = "sonnet"` for the coach, or transcriber fallback B (about 4 s instead of about 25 s, at a higher word error rate).
 - [ ] **Step 6: Commit** with the message `feat: processing pipeline, worker and session api`.
 
 **M6 milestone review:** a broad review of Tasks 9–15, plus the user reads their first real review.

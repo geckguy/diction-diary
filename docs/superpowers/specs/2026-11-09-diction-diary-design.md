@@ -45,7 +45,7 @@ Diction Diary is a local-first web app for daily speaking practice. Each day it 
 | Backend | Python with **Robyn**, managed by **uv** | User's choice; keeps the whole backend in Python next to the speech model |
 | Frontend | **Svelte 5** (SvelteKit, static/SPA adapter), TypeScript, Vite, Tailwind CSS | User's choice; modern, light, pleasant to write |
 | Charts | **Observable Plot** | Grammar-of-graphics API, familiar to a data scientist |
-| Transcription | **CrisperWhisper** (MLX build) behind a swappable `Transcriber` interface | Verbatim output that keeps fillers, accurate word timings; validated first |
+| Transcription | **CrisperWhisper 2.0 turbo** (`crisperwhisper[transformers]` on PyTorch/MPS) behind a swappable `Transcriber` interface | Verbatim output that keeps fillers, accurate word timings. Chosen by the M0 spike (`spikes/transcription/RESULTS.md`) over the MLX small build for its lower word error rate, at the cost of about 25 s to transcribe 2 minutes |
 | Coach LLM | **Claude via Claude Code** (`claude -p`) behind a swappable `CoachProvider` interface | Uses the user's existing Claude Code login; other providers are one file each |
 | Topics | Curated, tagged bank (~700) shipped in the repo, plus a smart picker | Better variety than daily LLM generation; instant, offline, provider-independent |
 | Analysis | Deterministic Python first pass → LLM judgement pass | Python is consistent (trustworthy trends); the LLM adds judgement and nuance |
@@ -140,9 +140,10 @@ class Transcript:
     language: str
 ```
 
-- **Default:** CrisperWhisper (MLX), with verbatim output and word timestamps. The model downloads on first run, with progress shown in the health panel. It is loaded once and kept in memory.
+- **Default:** CrisperWhisper 2.0 turbo, with verbatim output and word timestamps. The model downloads on first run, with progress shown in the health panel. It is loaded at startup and kept in memory.
+- **Token conventions:** fillers arrive as `[UM]` and `[UH]`, and non-speech events as `[breath]` and `[laughter]`. They are stored as written. The analyser reads the first pair as fillers and treats the second as silence, not as words.
 - Browser audio (WebM/Opus from Chrome, MP4/AAC from Safari) is converted to a temporary 16 kHz mono WAV by ffmpeg, which is deleted after use.
-- **Fallbacks,** used if the spike in milestone M0 fails: `mlx-whisper` with a filler-laden initial prompt, or a Parakeet MLX build. The `FakeTranscriber` is used in tests.
+- **Fallbacks,** in the order M0 ranked them: the CrisperWhisper 2.0 small MLX build (much faster, more word errors), then `mlx-whisper` with a filler-laden initial prompt (misses fillers). The `FakeTranscriber` is used in tests.
 
 ### 4.3 Deterministic analyser (`analysis/`)
 
@@ -156,7 +157,7 @@ This is a pure function `analyse(transcript) -> AnalysisResult`, with no I/O. It
 | Hedges | "I think", "maybe", "probably", "just", "I guess", "sort of", "kind of" → findings; `hedges_per_min` |
 | Repetition | immediate repeats ("I I"), restarts (a phrase begun and abandoned), and overused content words/bigrams (frequency above a threshold relative to length) → findings; `repetition_count` |
 | Vocabulary | `unique_words`, `mtld` (lexical diversity), `uncommon_word_ratio` (via `wordfreq`, Zipf < 3.5) |
-| Structure | `avg_sentence_words` (sentences split on punctuation and pauses > 0.7s), and repeated sentence starters ("So…", "And…") → findings |
+| Structure | `avg_sentence_words` (sentences split on the transcriber's punctuation; on pauses > 0.7s only when a transcript has none), and repeated sentence starters ("So…", "And…") → findings |
 
 The term lists live in a single editable data file (`analysis/lexicon.toml`), not in code.
 
@@ -364,7 +365,7 @@ The bar: **it should look distinctive and feel delightful to use every day**, wi
 - **Frontend:** pnpm, Vite, svelte-check, Vitest, Playwright, Prettier.
 - **`Makefile`:** `make setup`, `make dev`, `make test`, `make build`, `make lint`.
 - **`config.toml`:** data_dir, transcriber, provider, model, prep_seconds, min/target/max recording seconds.
-- **README:** what it is, screenshots, setup, how to add a provider or transcriber, and a note that CrisperWhisper's model license is non-commercial.
+- **README:** what it is, screenshots, setup, how to add a provider or transcriber, and a note that CrisperWhisper 2.0's weights come under the nyra health Non-Commercial Research License, which also covers the model's outputs (the transcripts).
 - **License:** MIT.
 - **GitHub:** the repo is created and pushed only with the user's go-ahead.
 
