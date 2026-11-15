@@ -79,3 +79,22 @@ def test_overused_bigram_needs_two_content_words():
 
 def test_all_python_sourced():
     assert {f.source for f in find_repetition(W("I I went"), LEX)} == {"python"}
+
+
+def test_overused_skips_filler_and_hedge_terms():
+    # "like", "basically", "maybe" are flagged as fillers/hedges, never as overused
+    s = "like cats like dogs like birds basically basically maybe a maybe b maybe"
+    assert not [f for f in found(s) if f[0] == "overused"]
+    # a frequent content word still is
+    s = "like cats like cats like cats"
+    assert [f[1:] for f in found(s) if f[0] == "overused"] == [
+        ("cats", 1, 1),
+        ("cats", 3, 3),
+        ("cats", 5, 5),
+    ]
+
+
+def test_overused_bigram_skips_terms_and_filler_tokens():
+    # neither the hedge bigram nor a bigram containing a filler is overused
+    s = "sort of good, sort of bad, sort of fine; like pizza like pizza like pizza"
+    assert not [f for f in found(s) if f[0] == "overused" and " " in f[1]]

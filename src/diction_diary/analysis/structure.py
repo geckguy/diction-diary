@@ -44,9 +44,14 @@ def structure_findings(
     words: list[Word], lex: Lexicon
 ) -> tuple[dict[str, float], list[Finding]]:
     ranges = _sentence_ranges(words)
-    avg = len(words) / len(ranges) if ranges else 0.0
-
     tokens = [normalize_token(w.text) for w in words]
+
+    # Sentence length leaves out certain fillers (as the vocabulary metrics
+    # do), and a sentence of nothing but fillers ("[UM].") is not counted.
+    certain = {p[0] for p in lex.fillers_certain if len(p) == 1}
+    lengths = [sum(t not in certain for t in tokens[s : e + 1]) for s, e in ranges]
+    lengths = [n for n in lengths if n]
+    avg = sum(lengths) / len(lengths) if lengths else 0.0
     longest_first = sorted(lex.starters, key=len, reverse=True)
     openings: dict[str, list[tuple[int, int]]] = defaultdict(list)
     for s, e in ranges:

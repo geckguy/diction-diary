@@ -35,7 +35,12 @@ def mtld(tokens: list[str], threshold: float = 0.72) -> float:
     Each pass counts a factor whenever the running type-token ratio falls
     to `threshold`, credits the remainder with a partial factor, and
     divides the token count by the factors; the result is the mean of
-    the forward and backward passes. The factor count is floored at 1.
+    the forward and backward passes.
+
+    Departure from standard MTLD: each pass floors its factor count at 1,
+    so a pass that totals less than one factor (short or all-unique text)
+    scores its own token count instead of dividing by zero or by a tiny
+    partial factor. Passes with at least one full factor are unaffected.
     """
     if len(tokens) < 10:
         return 0.0

@@ -55,4 +55,13 @@ def test_sentence_end_survives_closing_quote_and_trailing_words():
 def test_avg_sentence_words():
     m, _ = structure_findings(W("I went home. Then I slept well."), LEX)
     assert m == {"avg_sentence_words": 3.5}
+
+
+def test_avg_sentence_words_leaves_out_certain_fillers():
+    # sentences: "[UM] I went home." | "Then [UH], um I slept well." | "[UM]."
+    # 3 + 4 non-filler words; a filler-only sentence is not a sentence
+    m, _ = structure_findings(
+        W("[UM] I went home. Then [UH], um I slept well. [UM]."), LEX
+    )
+    assert m == {"avg_sentence_words": 3.5}
     assert structure_findings([], LEX) == ({"avg_sentence_words": 0.0}, [])

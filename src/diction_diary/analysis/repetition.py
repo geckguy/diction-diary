@@ -1,8 +1,9 @@
 """Immediate repeats, restarts and overused words.
 
 Input is speech words only (see `phrases.speech_words`); "immediately"
-means adjacent in that list. Certain fillers are never repeats or
-overused words, since the filler findings already cover them.
+means adjacent in that list. Certain fillers are never repeats, and no
+filler or hedge term is ever an overused word, since the filler and
+hedge findings already cover them.
 """
 
 from collections import Counter
@@ -56,13 +57,21 @@ def find_repetition(words: list[Word], lex: Lexicon) -> list[Finding]:
         else:
             i += 1
 
-    # overused: every occurrence of a frequent content word or content bigram
+    # overused: every occurrence of a frequent content word or content bigram.
+    # Filler and hedge terms are already flagged as such, so they are left
+    # out here (as single tokens, as bigrams, and inside bigrams).
+    terms = set(lex.fillers_certain + lex.fillers_candidate + lex.hedges)
+
     def content(t: str) -> bool:
-        return t not in lex.stopwords and t not in certain
+        return t not in lex.stopwords and (t,) not in terms
 
     unigrams = Counter(t for t in tokens if content(t))
     limit = max(3, 0.02 * len(tokens))
-    bigrams = Counter((a, b) for a, b in pairwise(tokens) if content(a) and content(b))
+    bigrams = Counter(
+        (a, b)
+        for a, b in pairwise(tokens)
+        if content(a) and content(b) and (a, b) not in terms
+    )
     for i, t in enumerate(tokens):
         if content(t) and unigrams[t] >= limit:
             findings.append(_finding("overused", t, words, i, i))
