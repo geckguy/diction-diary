@@ -4,7 +4,7 @@ import argparse
 import sqlite3
 import sys
 import threading
-from datetime import date
+from datetime import datetime
 from pathlib import Path
 
 from diction_diary.config import ConfigError, load_config
@@ -56,6 +56,8 @@ def main(argv: list[str] | None = None) -> None:
     from diction_diary.app import AppDeps, build_app
     from diction_diary.store.db import connect, migrate
     from diction_diary.store.repo import Repo
+    from diction_diary.topics.bank import load_bank
+    from diction_diary.topics.today import TodayService
     from diction_diary.transcribe import FakeTranscriber, make_transcriber
 
     try:
@@ -76,12 +78,18 @@ def main(argv: list[str] | None = None) -> None:
             transcriber = make_transcriber(config)
         except ConfigError as e:
             _fail(str(e))
+    repo = Repo(conn)
+
+    def clock():
+        return datetime.now().astimezone().date()  # the local date, never UTC
+
     deps = AppDeps(
         config=config,
-        repo=Repo(conn),
-        clock=date.today,
+        repo=repo,
+        clock=clock,
         transcriber_status=transcriber.status,
         dev_fakes=args.dev_fakes,
+        today=TodayService(repo, load_bank(), clock),
     )
     app = build_app(deps)
     if app.is_port_in_use(config.port):

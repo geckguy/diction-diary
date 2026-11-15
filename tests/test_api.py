@@ -52,14 +52,19 @@ def test_upload_size_sums_file_bytes():
     }
 
 
-def _endpoints(dev_fakes, tmp_path, repo):
-    deps = AppDeps(
+def _deps(tmp_path, repo, dev_fakes=False, today=None):
+    return AppDeps(
         config=Config(data_dir=tmp_path, web_dir=tmp_path),
         repo=repo,
         clock=date.today,
         transcriber_status=lambda: ModelStatus("missing"),
         dev_fakes=dev_fakes,
+        today=today,
     )
+
+
+def _endpoints(dev_fakes, tmp_path, repo):
+    deps = _deps(tmp_path, repo, dev_fakes)
     return {r.route for r in build_app(deps).router.get_routes()}
 
 
@@ -80,3 +85,19 @@ def test_cli_config_errors_exit_cleanly(tmp_path, capsys):
         assert e.value.code != 0
         err = capsys.readouterr().err
         assert err.startswith("diction-diary: error:") and err.count("\n") == 1
+
+
+def test_today_routes_registered_with_service(tmp_path, repo):
+    from diction_diary.topics.bank import Topic
+    from diction_diary.topics.today import TodayService
+
+    base = {r.route for r in build_app(_deps(tmp_path, repo)).router.get_routes()}
+    assert "/api/today" not in base
+    svc = TodayService(
+        repo,
+        [Topic("t1", "p", "food", "story", "known", None)],
+        lambda: date(2026, 11, 9),
+    )
+    deps = _deps(tmp_path, repo, today=svc)
+    routes = {r.route for r in build_app(deps).router.get_routes()}
+    assert {"/api/today", "/api/today/skip"} <= routes

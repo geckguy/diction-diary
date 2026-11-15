@@ -13,6 +13,7 @@ from diction_diary.api import routes
 from diction_diary.config import Config
 from diction_diary.models import ModelStatus
 from diction_diary.store.repo import Repo
+from diction_diary.topics.today import TodayService
 
 
 @dataclass
@@ -24,6 +25,7 @@ class AppDeps:
         default=lambda: ModelStatus("missing")
     )
     dev_fakes: bool = False
+    today: TodayService | None = None
 
 
 class PlaceholderWorker:

@@ -12,6 +12,14 @@ def health(deps, deep: bool) -> dict:
     return to_json(check_health(deps.config, deps.transcriber_status, deep=deep))
 
 
+def today(deps) -> dict:
+    return to_json(deps.today.get_today())
+
+
+def skip_today(deps) -> dict:
+    return to_json(deps.today.skip())
+
+
 def resolve_web_file(web_dir: Path, path: str) -> Path:
     """The file under `web_dir` that `path` names, else index.html (SPA fallback)."""
     root = web_dir.resolve()

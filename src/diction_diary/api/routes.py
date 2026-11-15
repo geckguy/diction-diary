@@ -17,6 +17,16 @@ def register(app: Robyn, deps, worker) -> None:
     def health(request: Request):
         return handlers.health(deps, deep=request.query_params.get("deep", None) == "1")
 
+    if deps.today is not None:
+
+        @app.get("/api/today")
+        def today(request: Request):
+            return handlers.today(deps)
+
+        @app.post("/api/today/skip")
+        def skip_today(request: Request):
+            return handlers.skip_today(deps)
+
     if deps.dev_fakes:
 
         @app.post("/api/_debug/upload-size")
