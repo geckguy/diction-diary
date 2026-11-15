@@ -1,0 +1,429 @@
+{
+ "description": "Transcriber-style fillers ([UM]/[UH], some with punctuation), hedges, a stutter, a cut-off word, a [breath] inside a pause, and [UM] opening three sentences.",
+ "duration_s": 30.0,
+ "words": [
+  {
+   "index": 0,
+   "text": "[UM],",
+   "start": 1.0,
+   "end": 1.3,
+   "confidence": null
+  },
+  {
+   "index": 1,
+   "text": "so",
+   "start": 1.45,
+   "end": 1.75,
+   "confidence": null
+  },
+  {
+   "index": 2,
+   "text": "I",
+   "start": 1.9,
+   "end": 2.2,
+   "confidence": null
+  },
+  {
+   "index": 3,
+   "text": "think",
+   "start": 2.35,
+   "end": 2.65,
+   "confidence": null
+  },
+  {
+   "index": 4,
+   "text": "the,",
+   "start": 2.8,
+   "end": 3.1,
+   "confidence": null
+  },
+  {
+   "index": 5,
+   "text": "[UH],",
+   "start": 4.2,
+   "end": 4.5,
+   "confidence": null
+  },
+  {
+   "index": 6,
+   "text": "the",
+   "start": 4.65,
+   "end": 4.95,
+   "confidence": null
+  },
+  {
+   "index": 7,
+   "text": "main",
+   "start": 5.1,
+   "end": 5.4,
+   "confidence": null
+  },
+  {
+   "index": 8,
+   "text": "thing",
+   "start": 5.55,
+   "end": 5.85,
+   "confidence": null
+  },
+  {
+   "index": 9,
+   "text": "is",
+   "start": 6.0,
+   "end": 6.3,
+   "confidence": null
+  },
+  {
+   "index": 10,
+   "text": "like,",
+   "start": 6.45,
+   "end": 6.75,
+   "confidence": null
+  },
+  {
+   "index": 11,
+   "text": "you",
+   "start": 6.9,
+   "end": 7.2,
+   "confidence": null
+  },
+  {
+   "index": 12,
+   "text": "know,",
+   "start": 7.35,
+   "end": 7.65,
+   "confidence": null
+  },
+  {
+   "index": 13,
+   "text": "practice.",
+   "start": 7.8,
+   "end": 8.1,
+   "confidence": null
+  },
+  {
+   "index": 14,
+   "text": "[UM]",
+   "start": 8.25,
+   "end": 8.55,
+   "confidence": null
+  },
+  {
+   "index": 15,
+   "text": "I",
+   "start": 8.7,
+   "end": 9.0,
+   "confidence": null
+  },
+  {
+   "index": 16,
+   "text": "I",
+   "start": 9.15,
+   "end": 9.45,
+   "confidence": null
+  },
+  {
+   "index": 17,
+   "text": "basically",
+   "start": 9.6,
+   "end": 9.9,
+   "confidence": null
+  },
+  {
+   "index": 18,
+   "text": "just",
+   "start": 10.05,
+   "end": 10.35,
+   "confidence": null
+  },
+  {
+   "index": 19,
+   "text": "try",
+   "start": 10.5,
+   "end": 10.8,
+   "confidence": null
+  },
+  {
+   "index": 20,
+   "text": "to",
+   "start": 10.95,
+   "end": 11.25,
+   "confidence": null
+  },
+  {
+   "index": 21,
+   "text": "th-",
+   "start": 11.4,
+   "end": 11.7,
+   "confidence": null
+  },
+  {
+   "index": 22,
+   "text": "think",
+   "start": 11.85,
+   "end": 12.15,
+   "confidence": null
+  },
+  {
+   "index": 23,
+   "text": "out",
+   "start": 12.3,
+   "end": 12.6,
+   "confidence": null
+  },
+  {
+   "index": 24,
+   "text": "loud.",
+   "start": 12.75,
+   "end": 13.05,
+   "confidence": null
+  },
+  {
+   "index": 25,
+   "text": "[breath]",
+   "start": 13.75,
+   "end": 13.95,
+   "confidence": null
+  },
+  {
+   "index": 26,
+   "text": "So",
+   "start": 14.65,
+   "end": 14.95,
+   "confidence": null
+  },
+  {
+   "index": 27,
+   "text": "I",
+   "start": 15.1,
+   "end": 15.4,
+   "confidence": null
+  },
+  {
+   "index": 28,
+   "text": "guess",
+   "start": 15.55,
+   "end": 15.85,
+   "confidence": null
+  },
+  {
+   "index": 29,
+   "text": "it",
+   "start": 16.0,
+   "end": 16.3,
+   "confidence": null
+  },
+  {
+   "index": 30,
+   "text": "sort",
+   "start": 16.45,
+   "end": 16.75,
+   "confidence": null
+  },
+  {
+   "index": 31,
+   "text": "of",
+   "start": 16.9,
+   "end": 17.2,
+   "confidence": null
+  },
+  {
+   "index": 32,
+   "text": "helps?",
+   "start": 17.35,
+   "end": 17.65,
+   "confidence": null
+  },
+  {
+   "index": 33,
+   "text": "[UH]",
+   "start": 17.8,
+   "end": 18.1,
+   "confidence": null
+  },
+  {
+   "index": 34,
+   "text": "So",
+   "start": 18.25,
+   "end": 18.55,
+   "confidence": null
+  },
+  {
+   "index": 35,
+   "text": "maybe",
+   "start": 18.7,
+   "end": 19.0,
+   "confidence": null
+  },
+  {
+   "index": 36,
+   "text": "I'm,",
+   "start": 19.15,
+   "end": 19.45,
+   "confidence": null
+  },
+  {
+   "index": 37,
+   "text": "like,",
+   "start": 19.6,
+   "end": 19.9,
+   "confidence": null
+  },
+  {
+   "index": 38,
+   "text": "getting",
+   "start": 20.05,
+   "end": 20.35,
+   "confidence": null
+  },
+  {
+   "index": 39,
+   "text": "better.",
+   "start": 20.5,
+   "end": 20.8,
+   "confidence": null
+  },
+  {
+   "index": 40,
+   "text": "So,",
+   "start": 23.2,
+   "end": 23.5,
+   "confidence": null
+  },
+  {
+   "index": 41,
+   "text": "[UM],",
+   "start": 23.65,
+   "end": 23.95,
+   "confidence": null
+  },
+  {
+   "index": 42,
+   "text": "that",
+   "start": 24.1,
+   "end": 24.4,
+   "confidence": null
+  },
+  {
+   "index": 43,
+   "text": "is",
+   "start": 24.55,
+   "end": 24.85,
+   "confidence": null
+  },
+  {
+   "index": 44,
+   "text": "probably",
+   "start": 25.0,
+   "end": 25.3,
+   "confidence": null
+  },
+  {
+   "index": 45,
+   "text": "it.",
+   "start": 25.45,
+   "end": 25.75,
+   "confidence": null
+  },
+  {
+   "index": 46,
+   "text": "[UM],",
+   "start": 25.9,
+   "end": 26.2,
+   "confidence": null
+  },
+  {
+   "index": 47,
+   "text": "and",
+   "start": 26.35,
+   "end": 26.65,
+   "confidence": null
+  },
+  {
+   "index": 48,
+   "text": "that's",
+   "start": 26.8,
+   "end": 27.1,
+   "confidence": null
+  },
+  {
+   "index": 49,
+   "text": "all.",
+   "start": 27.25,
+   "end": 27.55,
+   "confidence": null
+  }
+ ],
+ "expected": {
+  "metrics": {
+   "word_count": [
+    49,
+    49
+   ],
+   "speaking_time_s": [
+    26.5,
+    26.6
+   ],
+   "wpm": [
+    108,
+    113
+   ],
+   "pauses_gt_1s": [
+    3,
+    3
+   ],
+   "pauses_gt_2s": [
+    1,
+    1
+   ],
+   "longest_pause_s": [
+    2.39,
+    2.41
+   ],
+   "time_to_first_word_s": [
+    1.0,
+    1.0
+   ],
+   "fillers_certain_per_min": [
+    13.3,
+    13.8
+   ],
+   "fillers_candidate_per_min": [
+    17.8,
+    18.4
+   ],
+   "hedges_per_min": [
+    13.3,
+    13.8
+   ],
+   "repetition_count": [
+    2,
+    2
+   ],
+   "avg_sentence_words": [
+    7.1,
+    7.2
+   ],
+   "mtld": [
+    43,
+    43
+   ],
+   "unique_words": [
+    32,
+    32
+   ],
+   "uncommon_word_ratio": [
+    0,
+    0
+   ]
+  },
+  "findings": {
+   "filler_high": 6,
+   "filler_candidate": 8,
+   "hedge": 6,
+   "repetition": 2,
+   "restart": 0,
+   "overused": 0,
+   "starter": 4
+  }
+ }
+}

@@ -1,0 +1,1661 @@
+{
+ "description": "Clean, well-paced day story (long enough for MTLD to complete factors): no fillers, hedges, repeats or repeated starters.",
+ "duration_s": 95.0,
+ "words": [
+  {
+   "index": 0,
+   "text": "Yesterday",
+   "start": 0.6,
+   "end": 0.88,
+   "confidence": null
+  },
+  {
+   "index": 1,
+   "text": "I",
+   "start": 1.0,
+   "end": 1.28,
+   "confidence": null
+  },
+  {
+   "index": 2,
+   "text": "walked",
+   "start": 1.4,
+   "end": 1.68,
+   "confidence": null
+  },
+  {
+   "index": 3,
+   "text": "along",
+   "start": 1.8,
+   "end": 2.08,
+   "confidence": null
+  },
+  {
+   "index": 4,
+   "text": "the",
+   "start": 2.2,
+   "end": 2.48,
+   "confidence": null
+  },
+  {
+   "index": 5,
+   "text": "river",
+   "start": 2.6,
+   "end": 2.88,
+   "confidence": null
+  },
+  {
+   "index": 6,
+   "text": "before",
+   "start": 3.0,
+   "end": 3.28,
+   "confidence": null
+  },
+  {
+   "index": 7,
+   "text": "breakfast.",
+   "start": 3.4,
+   "end": 3.68,
+   "confidence": null
+  },
+  {
+   "index": 8,
+   "text": "The",
+   "start": 3.8,
+   "end": 4.08,
+   "confidence": null
+  },
+  {
+   "index": 9,
+   "text": "water",
+   "start": 4.2,
+   "end": 4.48,
+   "confidence": null
+  },
+  {
+   "index": 10,
+   "text": "was",
+   "start": 4.6,
+   "end": 4.88,
+   "confidence": null
+  },
+  {
+   "index": 11,
+   "text": "calm,",
+   "start": 5.0,
+   "end": 5.28,
+   "confidence": null
+  },
+  {
+   "index": 12,
+   "text": "and",
+   "start": 5.4,
+   "end": 5.68,
+   "confidence": null
+  },
+  {
+   "index": 13,
+   "text": "herons",
+   "start": 5.8,
+   "end": 6.08,
+   "confidence": null
+  },
+  {
+   "index": 14,
+   "text": "stood",
+   "start": 6.2,
+   "end": 6.48,
+   "confidence": null
+  },
+  {
+   "index": 15,
+   "text": "in",
+   "start": 6.6,
+   "end": 6.88,
+   "confidence": null
+  },
+  {
+   "index": 16,
+   "text": "the",
+   "start": 7.0,
+   "end": 7.28,
+   "confidence": null
+  },
+  {
+   "index": 17,
+   "text": "shallows.",
+   "start": 7.4,
+   "end": 7.68,
+   "confidence": null
+  },
+  {
+   "index": 18,
+   "text": "I",
+   "start": 7.8,
+   "end": 8.08,
+   "confidence": null
+  },
+  {
+   "index": 19,
+   "text": "stopped",
+   "start": 8.2,
+   "end": 8.48,
+   "confidence": null
+  },
+  {
+   "index": 20,
+   "text": "at",
+   "start": 8.6,
+   "end": 8.88,
+   "confidence": null
+  },
+  {
+   "index": 21,
+   "text": "the",
+   "start": 9.0,
+   "end": 9.28,
+   "confidence": null
+  },
+  {
+   "index": 22,
+   "text": "bakery",
+   "start": 9.4,
+   "end": 9.68,
+   "confidence": null
+  },
+  {
+   "index": 23,
+   "text": "near",
+   "start": 9.8,
+   "end": 10.08,
+   "confidence": null
+  },
+  {
+   "index": 24,
+   "text": "the",
+   "start": 10.2,
+   "end": 10.48,
+   "confidence": null
+  },
+  {
+   "index": 25,
+   "text": "bridge",
+   "start": 10.6,
+   "end": 10.88,
+   "confidence": null
+  },
+  {
+   "index": 26,
+   "text": "and",
+   "start": 11.0,
+   "end": 11.28,
+   "confidence": null
+  },
+  {
+   "index": 27,
+   "text": "bought",
+   "start": 11.4,
+   "end": 11.68,
+   "confidence": null
+  },
+  {
+   "index": 28,
+   "text": "warm",
+   "start": 11.8,
+   "end": 12.08,
+   "confidence": null
+  },
+  {
+   "index": 29,
+   "text": "bread.",
+   "start": 12.2,
+   "end": 12.48,
+   "confidence": null
+  },
+  {
+   "index": 30,
+   "text": "Then",
+   "start": 13.68,
+   "end": 13.96,
+   "confidence": null
+  },
+  {
+   "index": 31,
+   "text": "I",
+   "start": 14.08,
+   "end": 14.36,
+   "confidence": null
+  },
+  {
+   "index": 32,
+   "text": "sat",
+   "start": 14.48,
+   "end": 14.76,
+   "confidence": null
+  },
+  {
+   "index": 33,
+   "text": "on",
+   "start": 14.88,
+   "end": 15.16,
+   "confidence": null
+  },
+  {
+   "index": 34,
+   "text": "a",
+   "start": 15.28,
+   "end": 15.56,
+   "confidence": null
+  },
+  {
+   "index": 35,
+   "text": "bench",
+   "start": 15.68,
+   "end": 15.96,
+   "confidence": null
+  },
+  {
+   "index": 36,
+   "text": "and",
+   "start": 16.08,
+   "end": 16.36,
+   "confidence": null
+  },
+  {
+   "index": 37,
+   "text": "watched",
+   "start": 16.48,
+   "end": 16.76,
+   "confidence": null
+  },
+  {
+   "index": 38,
+   "text": "the",
+   "start": 16.88,
+   "end": 17.16,
+   "confidence": null
+  },
+  {
+   "index": 39,
+   "text": "city",
+   "start": 17.28,
+   "end": 17.56,
+   "confidence": null
+  },
+  {
+   "index": 40,
+   "text": "slowly",
+   "start": 17.68,
+   "end": 17.96,
+   "confidence": null
+  },
+  {
+   "index": 41,
+   "text": "wake",
+   "start": 18.08,
+   "end": 18.36,
+   "confidence": null
+  },
+  {
+   "index": 42,
+   "text": "up.",
+   "start": 18.48,
+   "end": 18.76,
+   "confidence": null
+  },
+  {
+   "index": 43,
+   "text": "It",
+   "start": 18.88,
+   "end": 19.16,
+   "confidence": null
+  },
+  {
+   "index": 44,
+   "text": "was",
+   "start": 19.28,
+   "end": 19.56,
+   "confidence": null
+  },
+  {
+   "index": 45,
+   "text": "a",
+   "start": 19.68,
+   "end": 19.96,
+   "confidence": null
+  },
+  {
+   "index": 46,
+   "text": "quiet,",
+   "start": 20.08,
+   "end": 20.36,
+   "confidence": null
+  },
+  {
+   "index": 47,
+   "text": "lovely",
+   "start": 20.48,
+   "end": 20.76,
+   "confidence": null
+  },
+  {
+   "index": 48,
+   "text": "morning.",
+   "start": 20.88,
+   "end": 21.16,
+   "confidence": null
+  },
+  {
+   "index": 49,
+   "text": "After",
+   "start": 21.28,
+   "end": 21.56,
+   "confidence": null
+  },
+  {
+   "index": 50,
+   "text": "breakfast",
+   "start": 21.68,
+   "end": 21.96,
+   "confidence": null
+  },
+  {
+   "index": 51,
+   "text": "I",
+   "start": 22.08,
+   "end": 22.36,
+   "confidence": null
+  },
+  {
+   "index": 52,
+   "text": "cycled",
+   "start": 22.48,
+   "end": 22.76,
+   "confidence": null
+  },
+  {
+   "index": 53,
+   "text": "to",
+   "start": 22.88,
+   "end": 23.16,
+   "confidence": null
+  },
+  {
+   "index": 54,
+   "text": "the",
+   "start": 23.28,
+   "end": 23.56,
+   "confidence": null
+  },
+  {
+   "index": 55,
+   "text": "library",
+   "start": 23.68,
+   "end": 23.96,
+   "confidence": null
+  },
+  {
+   "index": 56,
+   "text": "across",
+   "start": 24.08,
+   "end": 24.36,
+   "confidence": null
+  },
+  {
+   "index": 57,
+   "text": "town.",
+   "start": 24.48,
+   "end": 24.76,
+   "confidence": null
+  },
+  {
+   "index": 58,
+   "text": "A",
+   "start": 24.88,
+   "end": 25.16,
+   "confidence": null
+  },
+  {
+   "index": 59,
+   "text": "friendly",
+   "start": 25.28,
+   "end": 25.56,
+   "confidence": null
+  },
+  {
+   "index": 60,
+   "text": "librarian",
+   "start": 25.68,
+   "end": 25.96,
+   "confidence": null
+  },
+  {
+   "index": 61,
+   "text": "helped",
+   "start": 26.08,
+   "end": 26.36,
+   "confidence": null
+  },
+  {
+   "index": 62,
+   "text": "me",
+   "start": 26.48,
+   "end": 26.76,
+   "confidence": null
+  },
+  {
+   "index": 63,
+   "text": "find",
+   "start": 26.88,
+   "end": 27.16,
+   "confidence": null
+  },
+  {
+   "index": 64,
+   "text": "an",
+   "start": 27.28,
+   "end": 27.56,
+   "confidence": null
+  },
+  {
+   "index": 65,
+   "text": "old",
+   "start": 27.68,
+   "end": 27.96,
+   "confidence": null
+  },
+  {
+   "index": 66,
+   "text": "atlas",
+   "start": 28.08,
+   "end": 28.36,
+   "confidence": null
+  },
+  {
+   "index": 67,
+   "text": "of",
+   "start": 28.48,
+   "end": 28.76,
+   "confidence": null
+  },
+  {
+   "index": 68,
+   "text": "coastal",
+   "start": 28.88,
+   "end": 29.16,
+   "confidence": null
+  },
+  {
+   "index": 69,
+   "text": "maps.",
+   "start": 29.28,
+   "end": 29.56,
+   "confidence": null
+  },
+  {
+   "index": 70,
+   "text": "I",
+   "start": 29.68,
+   "end": 29.96,
+   "confidence": null
+  },
+  {
+   "index": 71,
+   "text": "spent",
+   "start": 30.08,
+   "end": 30.36,
+   "confidence": null
+  },
+  {
+   "index": 72,
+   "text": "two",
+   "start": 30.48,
+   "end": 30.76,
+   "confidence": null
+  },
+  {
+   "index": 73,
+   "text": "hours",
+   "start": 30.88,
+   "end": 31.16,
+   "confidence": null
+  },
+  {
+   "index": 74,
+   "text": "tracing",
+   "start": 31.28,
+   "end": 31.56,
+   "confidence": null
+  },
+  {
+   "index": 75,
+   "text": "forgotten",
+   "start": 31.68,
+   "end": 31.96,
+   "confidence": null
+  },
+  {
+   "index": 76,
+   "text": "harbours",
+   "start": 32.08,
+   "end": 32.36,
+   "confidence": null
+  },
+  {
+   "index": 77,
+   "text": "and",
+   "start": 32.48,
+   "end": 32.76,
+   "confidence": null
+  },
+  {
+   "index": 78,
+   "text": "lighthouses.",
+   "start": 32.88,
+   "end": 33.16,
+   "confidence": null
+  },
+  {
+   "index": 79,
+   "text": "Around",
+   "start": 33.28,
+   "end": 33.56,
+   "confidence": null
+  },
+  {
+   "index": 80,
+   "text": "noon",
+   "start": 33.68,
+   "end": 33.96,
+   "confidence": null
+  },
+  {
+   "index": 81,
+   "text": "the",
+   "start": 34.08,
+   "end": 34.36,
+   "confidence": null
+  },
+  {
+   "index": 82,
+   "text": "rain",
+   "start": 34.48,
+   "end": 34.76,
+   "confidence": null
+  },
+  {
+   "index": 83,
+   "text": "arrived,",
+   "start": 34.88,
+   "end": 35.16,
+   "confidence": null
+  },
+  {
+   "index": 84,
+   "text": "drumming",
+   "start": 35.28,
+   "end": 35.56,
+   "confidence": null
+  },
+  {
+   "index": 85,
+   "text": "against",
+   "start": 35.68,
+   "end": 35.96,
+   "confidence": null
+  },
+  {
+   "index": 86,
+   "text": "tall",
+   "start": 36.08,
+   "end": 36.36,
+   "confidence": null
+  },
+  {
+   "index": 87,
+   "text": "windows.",
+   "start": 36.48,
+   "end": 36.76,
+   "confidence": null
+  },
+  {
+   "index": 88,
+   "text": "I",
+   "start": 36.88,
+   "end": 37.16,
+   "confidence": null
+  },
+  {
+   "index": 89,
+   "text": "waited",
+   "start": 37.28,
+   "end": 37.56,
+   "confidence": null
+  },
+  {
+   "index": 90,
+   "text": "inside,",
+   "start": 37.68,
+   "end": 37.96,
+   "confidence": null
+  },
+  {
+   "index": 91,
+   "text": "reading",
+   "start": 38.08,
+   "end": 38.36,
+   "confidence": null
+  },
+  {
+   "index": 92,
+   "text": "about",
+   "start": 38.48,
+   "end": 38.76,
+   "confidence": null
+  },
+  {
+   "index": 93,
+   "text": "sailors",
+   "start": 38.88,
+   "end": 39.16,
+   "confidence": null
+  },
+  {
+   "index": 94,
+   "text": "who",
+   "start": 39.28,
+   "end": 39.56,
+   "confidence": null
+  },
+  {
+   "index": 95,
+   "text": "charted",
+   "start": 39.68,
+   "end": 39.96,
+   "confidence": null
+  },
+  {
+   "index": 96,
+   "text": "those",
+   "start": 40.08,
+   "end": 40.36,
+   "confidence": null
+  },
+  {
+   "index": 97,
+   "text": "dangerous",
+   "start": 40.48,
+   "end": 40.76,
+   "confidence": null
+  },
+  {
+   "index": 98,
+   "text": "waters",
+   "start": 40.88,
+   "end": 41.16,
+   "confidence": null
+  },
+  {
+   "index": 99,
+   "text": "centuries",
+   "start": 41.28,
+   "end": 41.56,
+   "confidence": null
+  },
+  {
+   "index": 100,
+   "text": "ago.",
+   "start": 41.68,
+   "end": 41.96,
+   "confidence": null
+  },
+  {
+   "index": 101,
+   "text": "When",
+   "start": 42.08,
+   "end": 42.36,
+   "confidence": null
+  },
+  {
+   "index": 102,
+   "text": "the",
+   "start": 42.48,
+   "end": 42.76,
+   "confidence": null
+  },
+  {
+   "index": 103,
+   "text": "clouds",
+   "start": 42.88,
+   "end": 43.16,
+   "confidence": null
+  },
+  {
+   "index": 104,
+   "text": "finally",
+   "start": 43.28,
+   "end": 43.56,
+   "confidence": null
+  },
+  {
+   "index": 105,
+   "text": "cleared,",
+   "start": 43.68,
+   "end": 43.96,
+   "confidence": null
+  },
+  {
+   "index": 106,
+   "text": "I",
+   "start": 44.08,
+   "end": 44.36,
+   "confidence": null
+  },
+  {
+   "index": 107,
+   "text": "rode",
+   "start": 44.48,
+   "end": 44.76,
+   "confidence": null
+  },
+  {
+   "index": 108,
+   "text": "home",
+   "start": 44.88,
+   "end": 45.16,
+   "confidence": null
+  },
+  {
+   "index": 109,
+   "text": "through",
+   "start": 45.28,
+   "end": 45.56,
+   "confidence": null
+  },
+  {
+   "index": 110,
+   "text": "puddles,",
+   "start": 45.68,
+   "end": 45.96,
+   "confidence": null
+  },
+  {
+   "index": 111,
+   "text": "tired",
+   "start": 46.08,
+   "end": 46.36,
+   "confidence": null
+  },
+  {
+   "index": 112,
+   "text": "but",
+   "start": 46.48,
+   "end": 46.76,
+   "confidence": null
+  },
+  {
+   "index": 113,
+   "text": "happy.",
+   "start": 46.88,
+   "end": 47.16,
+   "confidence": null
+  },
+  {
+   "index": 114,
+   "text": "In",
+   "start": 47.28,
+   "end": 47.56,
+   "confidence": null
+  },
+  {
+   "index": 115,
+   "text": "the",
+   "start": 47.68,
+   "end": 47.96,
+   "confidence": null
+  },
+  {
+   "index": 116,
+   "text": "evening",
+   "start": 48.08,
+   "end": 48.36,
+   "confidence": null
+  },
+  {
+   "index": 117,
+   "text": "I",
+   "start": 48.48,
+   "end": 48.76,
+   "confidence": null
+  },
+  {
+   "index": 118,
+   "text": "cooked",
+   "start": 48.88,
+   "end": 49.16,
+   "confidence": null
+  },
+  {
+   "index": 119,
+   "text": "dinner",
+   "start": 49.28,
+   "end": 49.56,
+   "confidence": null
+  },
+  {
+   "index": 120,
+   "text": "for",
+   "start": 49.68,
+   "end": 49.96,
+   "confidence": null
+  },
+  {
+   "index": 121,
+   "text": "my",
+   "start": 50.08,
+   "end": 50.36,
+   "confidence": null
+  },
+  {
+   "index": 122,
+   "text": "sister,",
+   "start": 50.48,
+   "end": 50.76,
+   "confidence": null
+  },
+  {
+   "index": 123,
+   "text": "who",
+   "start": 50.88,
+   "end": 51.16,
+   "confidence": null
+  },
+  {
+   "index": 124,
+   "text": "had",
+   "start": 51.28,
+   "end": 51.56,
+   "confidence": null
+  },
+  {
+   "index": 125,
+   "text": "come",
+   "start": 51.68,
+   "end": 51.96,
+   "confidence": null
+  },
+  {
+   "index": 126,
+   "text": "to",
+   "start": 52.08,
+   "end": 52.36,
+   "confidence": null
+  },
+  {
+   "index": 127,
+   "text": "visit",
+   "start": 52.48,
+   "end": 52.76,
+   "confidence": null
+  },
+  {
+   "index": 128,
+   "text": "for",
+   "start": 52.88,
+   "end": 53.16,
+   "confidence": null
+  },
+  {
+   "index": 129,
+   "text": "the",
+   "start": 53.28,
+   "end": 53.56,
+   "confidence": null
+  },
+  {
+   "index": 130,
+   "text": "weekend.",
+   "start": 53.68,
+   "end": 53.96,
+   "confidence": null
+  },
+  {
+   "index": 131,
+   "text": "We",
+   "start": 54.08,
+   "end": 54.36,
+   "confidence": null
+  },
+  {
+   "index": 132,
+   "text": "made",
+   "start": 54.48,
+   "end": 54.76,
+   "confidence": null
+  },
+  {
+   "index": 133,
+   "text": "a",
+   "start": 54.88,
+   "end": 55.16,
+   "confidence": null
+  },
+  {
+   "index": 134,
+   "text": "simple",
+   "start": 55.28,
+   "end": 55.56,
+   "confidence": null
+  },
+  {
+   "index": 135,
+   "text": "soup",
+   "start": 55.68,
+   "end": 55.96,
+   "confidence": null
+  },
+  {
+   "index": 136,
+   "text": "with",
+   "start": 56.08,
+   "end": 56.36,
+   "confidence": null
+  },
+  {
+   "index": 137,
+   "text": "the",
+   "start": 56.48,
+   "end": 56.76,
+   "confidence": null
+  },
+  {
+   "index": 138,
+   "text": "bread",
+   "start": 56.88,
+   "end": 57.16,
+   "confidence": null
+  },
+  {
+   "index": 139,
+   "text": "from",
+   "start": 57.28,
+   "end": 57.56,
+   "confidence": null
+  },
+  {
+   "index": 140,
+   "text": "the",
+   "start": 57.68,
+   "end": 57.96,
+   "confidence": null
+  },
+  {
+   "index": 141,
+   "text": "bakery",
+   "start": 58.08,
+   "end": 58.36,
+   "confidence": null
+  },
+  {
+   "index": 142,
+   "text": "and",
+   "start": 58.48,
+   "end": 58.76,
+   "confidence": null
+  },
+  {
+   "index": 143,
+   "text": "some",
+   "start": 58.88,
+   "end": 59.16,
+   "confidence": null
+  },
+  {
+   "index": 144,
+   "text": "vegetables",
+   "start": 59.28,
+   "end": 59.56,
+   "confidence": null
+  },
+  {
+   "index": 145,
+   "text": "from",
+   "start": 59.68,
+   "end": 59.96,
+   "confidence": null
+  },
+  {
+   "index": 146,
+   "text": "the",
+   "start": 60.08,
+   "end": 60.36,
+   "confidence": null
+  },
+  {
+   "index": 147,
+   "text": "market.",
+   "start": 60.48,
+   "end": 60.76,
+   "confidence": null
+  },
+  {
+   "index": 148,
+   "text": "It",
+   "start": 60.88,
+   "end": 61.16,
+   "confidence": null
+  },
+  {
+   "index": 149,
+   "text": "was",
+   "start": 61.28,
+   "end": 61.56,
+   "confidence": null
+  },
+  {
+   "index": 150,
+   "text": "the",
+   "start": 61.68,
+   "end": 61.96,
+   "confidence": null
+  },
+  {
+   "index": 151,
+   "text": "first",
+   "start": 62.08,
+   "end": 62.36,
+   "confidence": null
+  },
+  {
+   "index": 152,
+   "text": "time",
+   "start": 62.48,
+   "end": 62.76,
+   "confidence": null
+  },
+  {
+   "index": 153,
+   "text": "in",
+   "start": 62.88,
+   "end": 63.16,
+   "confidence": null
+  },
+  {
+   "index": 154,
+   "text": "weeks",
+   "start": 63.28,
+   "end": 63.56,
+   "confidence": null
+  },
+  {
+   "index": 155,
+   "text": "that",
+   "start": 63.68,
+   "end": 63.96,
+   "confidence": null
+  },
+  {
+   "index": 156,
+   "text": "we",
+   "start": 64.08,
+   "end": 64.36,
+   "confidence": null
+  },
+  {
+   "index": 157,
+   "text": "had",
+   "start": 64.48,
+   "end": 64.76,
+   "confidence": null
+  },
+  {
+   "index": 158,
+   "text": "eaten",
+   "start": 64.88,
+   "end": 65.16,
+   "confidence": null
+  },
+  {
+   "index": 159,
+   "text": "together",
+   "start": 65.28,
+   "end": 65.56,
+   "confidence": null
+  },
+  {
+   "index": 160,
+   "text": "at",
+   "start": 65.68,
+   "end": 65.96,
+   "confidence": null
+  },
+  {
+   "index": 161,
+   "text": "the",
+   "start": 66.08,
+   "end": 66.36,
+   "confidence": null
+  },
+  {
+   "index": 162,
+   "text": "table.",
+   "start": 66.48,
+   "end": 66.76,
+   "confidence": null
+  },
+  {
+   "index": 163,
+   "text": "She",
+   "start": 66.88,
+   "end": 67.16,
+   "confidence": null
+  },
+  {
+   "index": 164,
+   "text": "told",
+   "start": 67.28,
+   "end": 67.56,
+   "confidence": null
+  },
+  {
+   "index": 165,
+   "text": "me",
+   "start": 67.68,
+   "end": 67.96,
+   "confidence": null
+  },
+  {
+   "index": 166,
+   "text": "about",
+   "start": 68.08,
+   "end": 68.36,
+   "confidence": null
+  },
+  {
+   "index": 167,
+   "text": "her",
+   "start": 68.48,
+   "end": 68.76,
+   "confidence": null
+  },
+  {
+   "index": 168,
+   "text": "new",
+   "start": 68.88,
+   "end": 69.16,
+   "confidence": null
+  },
+  {
+   "index": 169,
+   "text": "job",
+   "start": 69.28,
+   "end": 69.56,
+   "confidence": null
+  },
+  {
+   "index": 170,
+   "text": "at",
+   "start": 69.68,
+   "end": 69.96,
+   "confidence": null
+  },
+  {
+   "index": 171,
+   "text": "the",
+   "start": 70.08,
+   "end": 70.36,
+   "confidence": null
+  },
+  {
+   "index": 172,
+   "text": "museum,",
+   "start": 70.48,
+   "end": 70.76,
+   "confidence": null
+  },
+  {
+   "index": 173,
+   "text": "where",
+   "start": 70.88,
+   "end": 71.16,
+   "confidence": null
+  },
+  {
+   "index": 174,
+   "text": "she",
+   "start": 71.28,
+   "end": 71.56,
+   "confidence": null
+  },
+  {
+   "index": 175,
+   "text": "looks",
+   "start": 71.68,
+   "end": 71.96,
+   "confidence": null
+  },
+  {
+   "index": 176,
+   "text": "after",
+   "start": 72.08,
+   "end": 72.36,
+   "confidence": null
+  },
+  {
+   "index": 177,
+   "text": "old",
+   "start": 72.48,
+   "end": 72.76,
+   "confidence": null
+  },
+  {
+   "index": 178,
+   "text": "paintings",
+   "start": 72.88,
+   "end": 73.16,
+   "confidence": null
+  },
+  {
+   "index": 179,
+   "text": "and",
+   "start": 73.28,
+   "end": 73.56,
+   "confidence": null
+  },
+  {
+   "index": 180,
+   "text": "prints.",
+   "start": 73.68,
+   "end": 73.96,
+   "confidence": null
+  },
+  {
+   "index": 181,
+   "text": "I",
+   "start": 74.08,
+   "end": 74.36,
+   "confidence": null
+  },
+  {
+   "index": 182,
+   "text": "told",
+   "start": 74.48,
+   "end": 74.76,
+   "confidence": null
+  },
+  {
+   "index": 183,
+   "text": "her",
+   "start": 74.88,
+   "end": 75.16,
+   "confidence": null
+  },
+  {
+   "index": 184,
+   "text": "about",
+   "start": 75.28,
+   "end": 75.56,
+   "confidence": null
+  },
+  {
+   "index": 185,
+   "text": "the",
+   "start": 75.68,
+   "end": 75.96,
+   "confidence": null
+  },
+  {
+   "index": 186,
+   "text": "atlas",
+   "start": 76.08,
+   "end": 76.36,
+   "confidence": null
+  },
+  {
+   "index": 187,
+   "text": "and",
+   "start": 76.48,
+   "end": 76.76,
+   "confidence": null
+  },
+  {
+   "index": 188,
+   "text": "the",
+   "start": 76.88,
+   "end": 77.16,
+   "confidence": null
+  },
+  {
+   "index": 189,
+   "text": "lighthouses,",
+   "start": 77.28,
+   "end": 77.56,
+   "confidence": null
+  },
+  {
+   "index": 190,
+   "text": "and",
+   "start": 77.68,
+   "end": 77.96,
+   "confidence": null
+  },
+  {
+   "index": 191,
+   "text": "we",
+   "start": 78.08,
+   "end": 78.36,
+   "confidence": null
+  },
+  {
+   "index": 192,
+   "text": "planned",
+   "start": 78.48,
+   "end": 78.76,
+   "confidence": null
+  },
+  {
+   "index": 193,
+   "text": "a",
+   "start": 78.88,
+   "end": 79.16,
+   "confidence": null
+  },
+  {
+   "index": 194,
+   "text": "trip",
+   "start": 79.28,
+   "end": 79.56,
+   "confidence": null
+  },
+  {
+   "index": 195,
+   "text": "to",
+   "start": 79.68,
+   "end": 79.96,
+   "confidence": null
+  },
+  {
+   "index": 196,
+   "text": "the",
+   "start": 80.08,
+   "end": 80.36,
+   "confidence": null
+  },
+  {
+   "index": 197,
+   "text": "coast",
+   "start": 80.48,
+   "end": 80.76,
+   "confidence": null
+  },
+  {
+   "index": 198,
+   "text": "for",
+   "start": 80.88,
+   "end": 81.16,
+   "confidence": null
+  },
+  {
+   "index": 199,
+   "text": "the",
+   "start": 81.28,
+   "end": 81.56,
+   "confidence": null
+  },
+  {
+   "index": 200,
+   "text": "spring.",
+   "start": 81.68,
+   "end": 81.96,
+   "confidence": null
+  },
+  {
+   "index": 201,
+   "text": "Later",
+   "start": 82.08,
+   "end": 82.36,
+   "confidence": null
+  },
+  {
+   "index": 202,
+   "text": "we",
+   "start": 82.48,
+   "end": 82.76,
+   "confidence": null
+  },
+  {
+   "index": 203,
+   "text": "walked",
+   "start": 82.88,
+   "end": 83.16,
+   "confidence": null
+  },
+  {
+   "index": 204,
+   "text": "down",
+   "start": 83.28,
+   "end": 83.56,
+   "confidence": null
+  },
+  {
+   "index": 205,
+   "text": "to",
+   "start": 83.68,
+   "end": 83.96,
+   "confidence": null
+  },
+  {
+   "index": 206,
+   "text": "the",
+   "start": 84.08,
+   "end": 84.36,
+   "confidence": null
+  },
+  {
+   "index": 207,
+   "text": "river",
+   "start": 84.48,
+   "end": 84.76,
+   "confidence": null
+  },
+  {
+   "index": 208,
+   "text": "again",
+   "start": 84.88,
+   "end": 85.16,
+   "confidence": null
+  },
+  {
+   "index": 209,
+   "text": "to",
+   "start": 85.28,
+   "end": 85.56,
+   "confidence": null
+  },
+  {
+   "index": 210,
+   "text": "see",
+   "start": 85.68,
+   "end": 85.96,
+   "confidence": null
+  },
+  {
+   "index": 211,
+   "text": "the",
+   "start": 86.08,
+   "end": 86.36,
+   "confidence": null
+  },
+  {
+   "index": 212,
+   "text": "lights",
+   "start": 86.48,
+   "end": 86.76,
+   "confidence": null
+  },
+  {
+   "index": 213,
+   "text": "on",
+   "start": 86.88,
+   "end": 87.16,
+   "confidence": null
+  },
+  {
+   "index": 214,
+   "text": "the",
+   "start": 87.28,
+   "end": 87.56,
+   "confidence": null
+  },
+  {
+   "index": 215,
+   "text": "water.",
+   "start": 87.68,
+   "end": 87.96,
+   "confidence": null
+  },
+  {
+   "index": 216,
+   "text": "It",
+   "start": 88.08,
+   "end": 88.36,
+   "confidence": null
+  },
+  {
+   "index": 217,
+   "text": "had",
+   "start": 88.48,
+   "end": 88.76,
+   "confidence": null
+  },
+  {
+   "index": 218,
+   "text": "been",
+   "start": 88.88,
+   "end": 89.16,
+   "confidence": null
+  },
+  {
+   "index": 219,
+   "text": "a",
+   "start": 89.28,
+   "end": 89.56,
+   "confidence": null
+  },
+  {
+   "index": 220,
+   "text": "long",
+   "start": 89.68,
+   "end": 89.96,
+   "confidence": null
+  },
+  {
+   "index": 221,
+   "text": "day,",
+   "start": 90.08,
+   "end": 90.36,
+   "confidence": null
+  },
+  {
+   "index": 222,
+   "text": "but",
+   "start": 90.48,
+   "end": 90.76,
+   "confidence": null
+  },
+  {
+   "index": 223,
+   "text": "a",
+   "start": 90.88,
+   "end": 91.16,
+   "confidence": null
+  },
+  {
+   "index": 224,
+   "text": "good",
+   "start": 91.28,
+   "end": 91.56,
+   "confidence": null
+  },
+  {
+   "index": 225,
+   "text": "one.",
+   "start": 91.68,
+   "end": 91.96,
+   "confidence": null
+  }
+ ],
+ "expected": {
+  "metrics": {
+   "word_count": [
+    226,
+    226
+   ],
+   "speaking_time_s": [
+    91.3,
+    91.4
+   ],
+   "wpm": [
+    146,
+    151
+   ],
+   "pauses_gt_1s": [
+    1,
+    1
+   ],
+   "pauses_gt_2s": [
+    0,
+    0
+   ],
+   "longest_pause_s": [
+    1.19,
+    1.21
+   ],
+   "time_to_first_word_s": [
+    0.6,
+    0.6
+   ],
+   "fillers_certain_per_min": [
+    0,
+    0
+   ],
+   "fillers_candidate_per_min": [
+    0,
+    0
+   ],
+   "hedges_per_min": [
+    0,
+    0
+   ],
+   "repetition_count": [
+    0,
+    0
+   ],
+   "avg_sentence_words": [
+    12.55,
+    12.56
+   ],
+   "mtld": [
+    95,
+    110
+   ],
+   "uncommon_word_ratio": [
+    0.06,
+    0.1
+   ],
+   "unique_words": [
+    143,
+    143
+   ]
+  },
+  "findings": {
+   "filler_high": 0,
+   "filler_candidate": 0,
+   "hedge": 0,
+   "repetition": 0,
+   "restart": 0,
+   "overused": 0,
+   "starter": 0
+  }
+ }
+}

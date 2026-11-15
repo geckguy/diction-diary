@@ -1,0 +1,464 @@
+{
+ "description": "Run-on sentences with a restart, a stutter, overused content words and three sentences opened with 'And'.",
+ "duration_s": 24.0,
+ "words": [
+  {
+   "index": 0,
+   "text": "So",
+   "start": 0.4,
+   "end": 0.65,
+   "confidence": null
+  },
+  {
+   "index": 1,
+   "text": "the",
+   "start": 0.75,
+   "end": 1.0,
+   "confidence": null
+  },
+  {
+   "index": 2,
+   "text": "thing",
+   "start": 1.1,
+   "end": 1.35,
+   "confidence": null
+  },
+  {
+   "index": 3,
+   "text": "about",
+   "start": 1.45,
+   "end": 1.7,
+   "confidence": null
+  },
+  {
+   "index": 4,
+   "text": "the",
+   "start": 1.8,
+   "end": 2.05,
+   "confidence": null
+  },
+  {
+   "index": 5,
+   "text": "city",
+   "start": 2.15,
+   "end": 2.4,
+   "confidence": null
+  },
+  {
+   "index": 6,
+   "text": "is",
+   "start": 2.5,
+   "end": 2.75,
+   "confidence": null
+  },
+  {
+   "index": 7,
+   "text": "that",
+   "start": 2.85,
+   "end": 3.1,
+   "confidence": null
+  },
+  {
+   "index": 8,
+   "text": "the",
+   "start": 3.2,
+   "end": 3.45,
+   "confidence": null
+  },
+  {
+   "index": 9,
+   "text": "city",
+   "start": 3.55,
+   "end": 3.8,
+   "confidence": null
+  },
+  {
+   "index": 10,
+   "text": "is",
+   "start": 3.9,
+   "end": 4.15,
+   "confidence": null
+  },
+  {
+   "index": 11,
+   "text": "always",
+   "start": 4.25,
+   "end": 4.5,
+   "confidence": null
+  },
+  {
+   "index": 12,
+   "text": "busy",
+   "start": 4.6,
+   "end": 4.85,
+   "confidence": null
+  },
+  {
+   "index": 13,
+   "text": "and",
+   "start": 4.95,
+   "end": 5.2,
+   "confidence": null
+  },
+  {
+   "index": 14,
+   "text": "the",
+   "start": 5.3,
+   "end": 5.55,
+   "confidence": null
+  },
+  {
+   "index": 15,
+   "text": "traffic",
+   "start": 5.65,
+   "end": 5.9,
+   "confidence": null
+  },
+  {
+   "index": 16,
+   "text": "is",
+   "start": 6.0,
+   "end": 6.25,
+   "confidence": null
+  },
+  {
+   "index": 17,
+   "text": "always",
+   "start": 6.35,
+   "end": 6.6,
+   "confidence": null
+  },
+  {
+   "index": 18,
+   "text": "loud",
+   "start": 6.7,
+   "end": 6.95,
+   "confidence": null
+  },
+  {
+   "index": 19,
+   "text": "and",
+   "start": 7.05,
+   "end": 7.3,
+   "confidence": null
+  },
+  {
+   "index": 20,
+   "text": "the",
+   "start": 8.6,
+   "end": 8.85,
+   "confidence": null
+  },
+  {
+   "index": 21,
+   "text": "people",
+   "start": 8.95,
+   "end": 9.2,
+   "confidence": null
+  },
+  {
+   "index": 22,
+   "text": "are",
+   "start": 9.3,
+   "end": 9.55,
+   "confidence": null
+  },
+  {
+   "index": 23,
+   "text": "always",
+   "start": 9.65,
+   "end": 9.9,
+   "confidence": null
+  },
+  {
+   "index": 24,
+   "text": "rushing.",
+   "start": 10.0,
+   "end": 10.25,
+   "confidence": null
+  },
+  {
+   "index": 25,
+   "text": "And",
+   "start": 10.35,
+   "end": 10.6,
+   "confidence": null
+  },
+  {
+   "index": 26,
+   "text": "I",
+   "start": 10.7,
+   "end": 10.95,
+   "confidence": null
+  },
+  {
+   "index": 27,
+   "text": "went",
+   "start": 11.05,
+   "end": 11.3,
+   "confidence": null
+  },
+  {
+   "index": 28,
+   "text": "to",
+   "start": 11.4,
+   "end": 11.65,
+   "confidence": null
+  },
+  {
+   "index": 29,
+   "text": "I",
+   "start": 11.75,
+   "end": 12.0,
+   "confidence": null
+  },
+  {
+   "index": 30,
+   "text": "went",
+   "start": 12.1,
+   "end": 12.35,
+   "confidence": null
+  },
+  {
+   "index": 31,
+   "text": "to",
+   "start": 12.45,
+   "end": 12.7,
+   "confidence": null
+  },
+  {
+   "index": 32,
+   "text": "the",
+   "start": 12.8,
+   "end": 13.05,
+   "confidence": null
+  },
+  {
+   "index": 33,
+   "text": "market",
+   "start": 13.15,
+   "end": 13.4,
+   "confidence": null
+  },
+  {
+   "index": 34,
+   "text": "and",
+   "start": 13.5,
+   "end": 13.75,
+   "confidence": null
+  },
+  {
+   "index": 35,
+   "text": "the",
+   "start": 13.85,
+   "end": 14.1,
+   "confidence": null
+  },
+  {
+   "index": 36,
+   "text": "market",
+   "start": 14.2,
+   "end": 14.45,
+   "confidence": null
+  },
+  {
+   "index": 37,
+   "text": "was",
+   "start": 14.55,
+   "end": 14.8,
+   "confidence": null
+  },
+  {
+   "index": 38,
+   "text": "busy",
+   "start": 14.9,
+   "end": 15.15,
+   "confidence": null
+  },
+  {
+   "index": 39,
+   "text": "too.",
+   "start": 15.25,
+   "end": 15.5,
+   "confidence": null
+  },
+  {
+   "index": 40,
+   "text": "And",
+   "start": 15.6,
+   "end": 15.85,
+   "confidence": null
+  },
+  {
+   "index": 41,
+   "text": "the",
+   "start": 15.95,
+   "end": 16.2,
+   "confidence": null
+  },
+  {
+   "index": 42,
+   "text": "the",
+   "start": 16.3,
+   "end": 16.55,
+   "confidence": null
+  },
+  {
+   "index": 43,
+   "text": "traffic",
+   "start": 16.65,
+   "end": 16.9,
+   "confidence": null
+  },
+  {
+   "index": 44,
+   "text": "near",
+   "start": 17.0,
+   "end": 17.25,
+   "confidence": null
+  },
+  {
+   "index": 45,
+   "text": "the",
+   "start": 17.35,
+   "end": 17.6,
+   "confidence": null
+  },
+  {
+   "index": 46,
+   "text": "market",
+   "start": 17.7,
+   "end": 17.95,
+   "confidence": null
+  },
+  {
+   "index": 47,
+   "text": "was",
+   "start": 18.05,
+   "end": 18.3,
+   "confidence": null
+  },
+  {
+   "index": 48,
+   "text": "worse.",
+   "start": 18.4,
+   "end": 18.65,
+   "confidence": null
+  },
+  {
+   "index": 49,
+   "text": "And",
+   "start": 18.75,
+   "end": 19.0,
+   "confidence": null
+  },
+  {
+   "index": 50,
+   "text": "honestly",
+   "start": 20.5,
+   "end": 20.75,
+   "confidence": null
+  },
+  {
+   "index": 51,
+   "text": "the",
+   "start": 20.85,
+   "end": 21.1,
+   "confidence": null
+  },
+  {
+   "index": 52,
+   "text": "city",
+   "start": 21.2,
+   "end": 21.45,
+   "confidence": null
+  },
+  {
+   "index": 53,
+   "text": "never",
+   "start": 21.55,
+   "end": 21.8,
+   "confidence": null
+  },
+  {
+   "index": 54,
+   "text": "stops.",
+   "start": 21.9,
+   "end": 22.15,
+   "confidence": null
+  }
+ ],
+ "expected": {
+  "metrics": {
+   "word_count": [
+    55,
+    55
+   ],
+   "speaking_time_s": [
+    21.7,
+    21.8
+   ],
+   "wpm": [
+    149,
+    154
+   ],
+   "pauses_gt_1s": [
+    2,
+    2
+   ],
+   "pauses_gt_2s": [
+    0,
+    0
+   ],
+   "longest_pause_s": [
+    1.49,
+    1.51
+   ],
+   "time_to_first_word_s": [
+    0.4,
+    0.4
+   ],
+   "fillers_certain_per_min": [
+    0,
+    0
+   ],
+   "fillers_candidate_per_min": [
+    2.7,
+    2.8
+   ],
+   "hedges_per_min": [
+    0,
+    0
+   ],
+   "repetition_count": [
+    2,
+    2
+   ],
+   "avg_sentence_words": [
+    13.75,
+    13.75
+   ],
+   "mtld": [
+    12,
+    14
+   ],
+   "unique_words": [
+    26,
+    26
+   ],
+   "uncommon_word_ratio": [
+    0,
+    0
+   ]
+  },
+  "findings": {
+   "filler_high": 0,
+   "filler_candidate": 1,
+   "hedge": 0,
+   "repetition": 1,
+   "restart": 1,
+   "overused": 9,
+   "starter": 3
+  }
+ }
+}
