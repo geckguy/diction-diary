@@ -114,8 +114,8 @@ def test_prompt_verbatim_framing_rubric_and_sections():
         "| fluency | frequent fillers, restarts, long hesitations | occasional | smooth; pauses used deliberately |",
     ):
         assert row in p
-    for section in ("Habits (first seen)", "Wins", "Current focus", "Tried & results"):
-        assert section in p
+    for name in ("Habits (first seen)", "Wins", "Current focus", "Tried & results"):
+        assert name in p
 
 
 def test_pause_marker_placement_and_threshold():
@@ -151,16 +151,36 @@ def test_finding_rendering():
 
 
 def test_metrics_rounded():
-    p = render_prompt(req_with())
-    assert "wpm 197.3" in p
-    assert "197.30458" not in p
+    req = req_with()
+    req.analysis.metrics = {
+        "wpm": 197.30458,
+        "word_count": 61.0,
+        "uncommon_word_ratio": 0.04,
+        "hedges_per_min": 0.153,
+        "pauses_gt_2s": 0.0,
+    }
+    m = section(render_prompt(req), "Python metrics")
+    assert m == (
+        "wpm 197.3, word_count 61, uncommon_word_ratio 0.04, "
+        "hedges_per_min 0.15, pauses_gt_2s 0"
+    )
+
+
+def test_digest_small_means_not_flattened():
+    d = _digest()
+    d.last_week.means["uncommon_word_ratio"] = 0.04
+    d.first_week.means["uncommon_word_ratio"] = 0.006
+    tr = section(render_prompt(req_with(digest=d)), "Trend digest")
+    assert "uncommon_word_ratio 0.04" in tr
+    assert "uncommon_word_ratio 0.006" in tr
+    assert "fillers_certain_per_min 3.5" in tr
 
 
 def test_topic_and_primer():
     t = Topic("t2", "Explain tides.", "science", "explain", "new", "PRIMER-MARK")
-    p = render_prompt(req_with(topic=t))
-    assert (
-        "Explain tides." in p and "explain" in p and "new" in p and "PRIMER-MARK" in p
+    top = section(render_prompt(req_with(topic=t)), "Topic")
+    assert top == (
+        "Explain tides.\nformat: explain | familiarity: new\nprimer: PRIMER-MARK"
     )
 
 
@@ -182,14 +202,18 @@ def test_prompt_history_rendered():
     focus = Focus("Pause instead of um", "LAST-FOCUS-MARK", date(2026, 11, 14))
     p = render_prompt(req_with(digest=_digest(), recent=recent, last_focus=focus))
     assert "No previous sessions" not in p
-    assert "GIST-MARK" in p and "FOCUS-T" in p and "partly" in p
-    assert "LAST-FOCUS-MARK" in p
-    assert "9 sessions" in p and "60%" in p and "um" in p
+    rec = section(p, "Recent sessions, newest first")
+    assert rec == "- 2026-11-14 [x] GIST-MARK | focus: FOCUS-T | followed: partly"
+    assert "LAST-FOCUS-MARK" in section(p, "Yesterday's focus")
+    dig = section(p, "Trend digest")
+    assert "9 sessions in total." in dig and "60%" in dig
+    assert "like 4/4; um 5/3" in dig
 
 
 def test_prompt_retry_includes_previous():
     p = render_prompt(req_with(previous_attempt=fake_review()))
-    assert "## PREVIOUS ATTEMPT" in p
-    assert fake_review().focus_next.title in p
-    assert fake_review().notebook not in p
+    prev = section(p, "PREVIOUS ATTEMPT")
+    assert fake_review().focus_next.title in prev
+    assert fake_review().issues[0].quote in prev
+    assert "Habits (first seen)" not in prev  # no notebook dump
     assert "## PREVIOUS ATTEMPT" not in render_prompt(req_with())

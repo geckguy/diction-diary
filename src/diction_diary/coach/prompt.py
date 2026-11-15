@@ -1,5 +1,6 @@
 """Render a ReviewRequest into the coach prompt: review.md, then the session."""
 
+import math
 from functools import cache
 from importlib import resources
 from itertools import pairwise
@@ -28,7 +29,15 @@ def _lexicon():
 
 
 def _num(v: float) -> str:
-    return f"{v:.1f}".removesuffix(".0")
+    """Compact but honest: one decimal from 1 up, two significant figures below.
+
+    6.0 -> "6", 197.30458 -> "197.3", 0.04 -> "0.04", 0.153 -> "0.15", 0.0 -> "0".
+    Small ratios (e.g. uncommon_word_ratio) must not collapse to "0".
+    """
+    if abs(v) >= 1 or math.isnan(v):
+        return f"{v:.1f}".removesuffix(".0")
+    s = f"{float(f'{v:.2g}'):f}"  # fixed-point, never exponent notation
+    return s.rstrip("0").rstrip(".") or "0"
 
 
 def _section(title: str, body: str) -> str:
