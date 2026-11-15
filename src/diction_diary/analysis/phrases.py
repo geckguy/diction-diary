@@ -10,8 +10,13 @@ from diction_diary.models import Finding, Word
 
 
 def speech_words(words: list[Word], lex: Lexicon) -> list[Word]:
-    """Drop non-speech tokens; the remaining Word.index values are unchanged."""
-    return [w for w in words if not is_nonspeech(w.text, lex)]
+    """Drop non-speech tokens and bare punctuation (tokens that normalise to "").
+
+    The remaining Word.index values are unchanged. Idempotent.
+    """
+    return [
+        w for w in words if normalize_token(w.text) and not is_nonspeech(w.text, lex)
+    ]
 
 
 def _occurs_around(tokens: list[str], i: int, n: int, excl: Phrase) -> bool:

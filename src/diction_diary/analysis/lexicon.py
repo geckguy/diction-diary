@@ -41,8 +41,18 @@ def phrase(text: str) -> Phrase:
 
 
 def is_nonspeech(text: str, lex: Lexicon) -> bool:
-    """A fully bracketed token whose inner text is not a certain filler."""
+    """A fully bracketed token whose inner text is not a certain filler.
+
+    Punctuation attached outside the brackets is ignored, so `[breath],`
+    is non-speech while `[UM].` is still the filler "um".
+    """
     text = text.strip()
+    start, end = 0, len(text)
+    while start < end and not (text[start].isalnum() or text[start] in "[]"):
+        start += 1
+    while end > start and not (text[end - 1].isalnum() or text[end - 1] in "[]"):
+        end -= 1
+    text = text[start:end]
     if len(text) < 2 or text[0] != "[" or text[-1] != "]":
         return False
     return phrase(text[1:-1]) not in lex.fillers_certain

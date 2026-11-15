@@ -92,3 +92,15 @@ def test_all_findings_are_python_sourced():
 def test_shared_exclusion_suppresses_both_terms():
     # "just like" is an exclusion under both `just` and `like`
     assert kinds("just like that") == []
+
+
+def test_nonspeech_with_attached_punctuation():
+    assert [
+        is_nonspeech(t, LEX)
+        for t in ("[breath],", "[laughter].", " [breath]? ", "[UM].")
+    ] == [True, True, True, False]
+
+
+def test_speech_words_drops_empty_tokens():
+    ws = speech_words(W("I — went … [breath], home"), LEX)
+    assert [(w.index, w.text) for w in ws] == [(0, "I"), (2, "went"), (5, "home")]

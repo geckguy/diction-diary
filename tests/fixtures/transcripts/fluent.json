@@ -1,0 +1,418 @@
+{
+ "description": "Clean, well-paced story: no fillers, hedges, repeats or repeated starters.",
+ "duration_s": 23.0,
+ "words": [
+  {
+   "index": 0,
+   "text": "Yesterday",
+   "start": 0.6,
+   "end": 0.88,
+   "confidence": null
+  },
+  {
+   "index": 1,
+   "text": "I",
+   "start": 1.0,
+   "end": 1.28,
+   "confidence": null
+  },
+  {
+   "index": 2,
+   "text": "walked",
+   "start": 1.4,
+   "end": 1.68,
+   "confidence": null
+  },
+  {
+   "index": 3,
+   "text": "along",
+   "start": 1.8,
+   "end": 2.08,
+   "confidence": null
+  },
+  {
+   "index": 4,
+   "text": "the",
+   "start": 2.2,
+   "end": 2.48,
+   "confidence": null
+  },
+  {
+   "index": 5,
+   "text": "river",
+   "start": 2.6,
+   "end": 2.88,
+   "confidence": null
+  },
+  {
+   "index": 6,
+   "text": "before",
+   "start": 3.0,
+   "end": 3.28,
+   "confidence": null
+  },
+  {
+   "index": 7,
+   "text": "breakfast.",
+   "start": 3.4,
+   "end": 3.68,
+   "confidence": null
+  },
+  {
+   "index": 8,
+   "text": "The",
+   "start": 3.8,
+   "end": 4.08,
+   "confidence": null
+  },
+  {
+   "index": 9,
+   "text": "water",
+   "start": 4.2,
+   "end": 4.48,
+   "confidence": null
+  },
+  {
+   "index": 10,
+   "text": "was",
+   "start": 4.6,
+   "end": 4.88,
+   "confidence": null
+  },
+  {
+   "index": 11,
+   "text": "calm,",
+   "start": 5.0,
+   "end": 5.28,
+   "confidence": null
+  },
+  {
+   "index": 12,
+   "text": "and",
+   "start": 5.4,
+   "end": 5.68,
+   "confidence": null
+  },
+  {
+   "index": 13,
+   "text": "herons",
+   "start": 5.8,
+   "end": 6.08,
+   "confidence": null
+  },
+  {
+   "index": 14,
+   "text": "stood",
+   "start": 6.2,
+   "end": 6.48,
+   "confidence": null
+  },
+  {
+   "index": 15,
+   "text": "in",
+   "start": 6.6,
+   "end": 6.88,
+   "confidence": null
+  },
+  {
+   "index": 16,
+   "text": "the",
+   "start": 7.0,
+   "end": 7.28,
+   "confidence": null
+  },
+  {
+   "index": 17,
+   "text": "shallows.",
+   "start": 7.4,
+   "end": 7.68,
+   "confidence": null
+  },
+  {
+   "index": 18,
+   "text": "I",
+   "start": 7.8,
+   "end": 8.08,
+   "confidence": null
+  },
+  {
+   "index": 19,
+   "text": "stopped",
+   "start": 8.2,
+   "end": 8.48,
+   "confidence": null
+  },
+  {
+   "index": 20,
+   "text": "at",
+   "start": 8.6,
+   "end": 8.88,
+   "confidence": null
+  },
+  {
+   "index": 21,
+   "text": "the",
+   "start": 9.0,
+   "end": 9.28,
+   "confidence": null
+  },
+  {
+   "index": 22,
+   "text": "bakery",
+   "start": 9.4,
+   "end": 9.68,
+   "confidence": null
+  },
+  {
+   "index": 23,
+   "text": "near",
+   "start": 9.8,
+   "end": 10.08,
+   "confidence": null
+  },
+  {
+   "index": 24,
+   "text": "the",
+   "start": 10.2,
+   "end": 10.48,
+   "confidence": null
+  },
+  {
+   "index": 25,
+   "text": "bridge",
+   "start": 10.6,
+   "end": 10.88,
+   "confidence": null
+  },
+  {
+   "index": 26,
+   "text": "and",
+   "start": 11.0,
+   "end": 11.28,
+   "confidence": null
+  },
+  {
+   "index": 27,
+   "text": "bought",
+   "start": 11.4,
+   "end": 11.68,
+   "confidence": null
+  },
+  {
+   "index": 28,
+   "text": "warm",
+   "start": 11.8,
+   "end": 12.08,
+   "confidence": null
+  },
+  {
+   "index": 29,
+   "text": "bread.",
+   "start": 12.2,
+   "end": 12.48,
+   "confidence": null
+  },
+  {
+   "index": 30,
+   "text": "Then",
+   "start": 13.68,
+   "end": 13.96,
+   "confidence": null
+  },
+  {
+   "index": 31,
+   "text": "I",
+   "start": 14.08,
+   "end": 14.36,
+   "confidence": null
+  },
+  {
+   "index": 32,
+   "text": "sat",
+   "start": 14.48,
+   "end": 14.76,
+   "confidence": null
+  },
+  {
+   "index": 33,
+   "text": "on",
+   "start": 14.88,
+   "end": 15.16,
+   "confidence": null
+  },
+  {
+   "index": 34,
+   "text": "a",
+   "start": 15.28,
+   "end": 15.56,
+   "confidence": null
+  },
+  {
+   "index": 35,
+   "text": "bench",
+   "start": 15.68,
+   "end": 15.96,
+   "confidence": null
+  },
+  {
+   "index": 36,
+   "text": "and",
+   "start": 16.08,
+   "end": 16.36,
+   "confidence": null
+  },
+  {
+   "index": 37,
+   "text": "watched",
+   "start": 16.48,
+   "end": 16.76,
+   "confidence": null
+  },
+  {
+   "index": 38,
+   "text": "the",
+   "start": 16.88,
+   "end": 17.16,
+   "confidence": null
+  },
+  {
+   "index": 39,
+   "text": "city",
+   "start": 17.28,
+   "end": 17.56,
+   "confidence": null
+  },
+  {
+   "index": 40,
+   "text": "slowly",
+   "start": 17.68,
+   "end": 17.96,
+   "confidence": null
+  },
+  {
+   "index": 41,
+   "text": "wake",
+   "start": 18.08,
+   "end": 18.36,
+   "confidence": null
+  },
+  {
+   "index": 42,
+   "text": "up.",
+   "start": 18.48,
+   "end": 18.76,
+   "confidence": null
+  },
+  {
+   "index": 43,
+   "text": "It",
+   "start": 18.88,
+   "end": 19.16,
+   "confidence": null
+  },
+  {
+   "index": 44,
+   "text": "was",
+   "start": 19.28,
+   "end": 19.56,
+   "confidence": null
+  },
+  {
+   "index": 45,
+   "text": "a",
+   "start": 19.68,
+   "end": 19.96,
+   "confidence": null
+  },
+  {
+   "index": 46,
+   "text": "quiet,",
+   "start": 20.08,
+   "end": 20.36,
+   "confidence": null
+  },
+  {
+   "index": 47,
+   "text": "lovely",
+   "start": 20.48,
+   "end": 20.76,
+   "confidence": null
+  },
+  {
+   "index": 48,
+   "text": "morning.",
+   "start": 20.88,
+   "end": 21.16,
+   "confidence": null
+  }
+ ],
+ "expected": {
+  "metrics": {
+   "word_count": [
+    49,
+    49
+   ],
+   "speaking_time_s": [
+    20.5,
+    20.6
+   ],
+   "wpm": [
+    140,
+    146
+   ],
+   "pauses_gt_1s": [
+    1,
+    1
+   ],
+   "pauses_gt_2s": [
+    0,
+    0
+   ],
+   "longest_pause_s": [
+    1.19,
+    1.21
+   ],
+   "time_to_first_word_s": [
+    0.6,
+    0.6
+   ],
+   "fillers_certain_per_min": [
+    0,
+    0
+   ],
+   "fillers_candidate_per_min": [
+    0,
+    0
+   ],
+   "hedges_per_min": [
+    0,
+    0
+   ],
+   "repetition_count": [
+    0,
+    0
+   ],
+   "avg_sentence_words": [
+    9.8,
+    9.8
+   ],
+   "mtld": [
+    40,
+    1000
+   ],
+   "uncommon_word_ratio": [
+    0.02,
+    0.25
+   ]
+  },
+  "findings": {
+   "filler_high": 0,
+   "filler_candidate": 0,
+   "hedge": 0,
+   "repetition": 0,
+   "restart": 0,
+   "overused": 0,
+   "starter": 0
+  }
+ }
+}

@@ -1,0 +1,71 @@
+"""Sentence splitting, average sentence length and repeated starters.
+
+Input is speech words only (see `phrases.speech_words`).
+"""
+
+from collections import defaultdict
+from itertools import pairwise
+
+from diction_diary.analysis.lexicon import Lexicon, normalize_token
+from diction_diary.models import Finding, Word
+
+FALLBACK_GAP_S = 0.7
+MIN_STARTER_SENTENCES = 3
+_CLOSERS = "\"'”’)]»"
+
+
+def _ends_sentence(text: str) -> bool:
+    return text.rstrip().rstrip(_CLOSERS).endswith((".", "?", "!"))
+
+
+def _sentence_ranges(words: list[Word]) -> list[tuple[int, int]]:
+    """Inclusive (first, last) positions into `words`."""
+    if any(_ends_sentence(w.text) for w in words):
+        breaks = [i for i, w in enumerate(words[:-1]) if _ends_sentence(w.text)]
+    else:  # only for a transcriber that doesn't punctuate
+        breaks = [
+            i
+            for i, (a, b) in enumerate(pairwise(words))
+            if b.start - a.end > FALLBACK_GAP_S
+        ]
+    starts = [0] + [i + 1 for i in breaks]
+    ends = breaks + [len(words) - 1]
+    return list(zip(starts, ends)) if words else []
+
+
+def split_sentences(words: list[Word]) -> list[tuple[int, int]]:
+    """Split after tokens ending in .?! (closing quotes allowed); only when
+    there is no such token, split before gaps > 0.7 s. Spans are inclusive
+    Word.index pairs."""
+    return [(words[s].index, words[e].index) for s, e in _sentence_ranges(words)]
+
+
+def structure_findings(
+    words: list[Word], lex: Lexicon
+) -> tuple[dict[str, float], list[Finding]]:
+    ranges = _sentence_ranges(words)
+    avg = len(words) / len(ranges) if ranges else 0.0
+
+    tokens = [normalize_token(w.text) for w in words]
+    longest_first = sorted(lex.starters, key=len, reverse=True)
+    openings: dict[str, list[tuple[int, int]]] = defaultdict(list)
+    for s, e in ranges:
+        for p in longest_first:
+            if len(p) <= e - s + 1 and tuple(tokens[s : s + len(p)]) == p:
+                openings[" ".join(p)].append((s, s + len(p) - 1))
+                break
+
+    findings = [
+        Finding(
+            kind="starter",
+            term=term,
+            start_idx=words[i].index,
+            end_idx=words[j].index,
+            source="python",
+        )
+        for term, spans in openings.items()
+        if len(spans) >= MIN_STARTER_SENTENCES
+        for i, j in spans
+    ]
+    findings.sort(key=lambda f: f.start_idx)
+    return {"avg_sentence_words": float(avg)}, findings
