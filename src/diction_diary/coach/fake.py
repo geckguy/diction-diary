@@ -1,0 +1,115 @@
+"""A canned coach for --dev-fakes and tests; spans fit fake_transcript()."""
+
+import copy
+
+from diction_diary.coach.base import CoachError, ReviewRequest
+from diction_diary.coach.schema import (
+    AddedFinding,
+    FindingVerdict,
+    Issue,
+    NextFocus,
+    ReviewResponse,
+    Rubric,
+    Strength,
+    Suggestion,
+)
+
+_NOTEBOOK = """## Habits (first seen)
+- Opens with "um, so" before the first idea (first seen today).
+- Restarts mid-sentence: "I I think th- the thing".
+
+## Wins
+- Concrete sensory detail: "gold on the snow".
+
+## Current focus
+- Start on the point: first sentence with no filler.
+
+## Tried & results
+- Nothing tried yet.
+"""
+
+
+def fake_review() -> ReviewResponse:
+    return ReviewResponse(
+        finding_verdicts=[
+            FindingVerdict(finding_id=1, verdict="confirmed", note=None),
+            FindingVerdict(
+                finding_id=2, verdict="rejected", note="'So' starts the story here."
+            ),
+        ],
+        added_findings=[
+            AddedFinding(
+                kind="restart",
+                term="th- the",
+                start_idx=33,
+                end_idx=34,
+                note="Cut-off word restarted.",
+            )
+        ],
+        gist="A warm, vivid memory of a mountain trip, slowed by a hesitant start.",
+        issues=[
+            Issue(
+                title="Restart before the key idea",
+                quote="I I think th- the thing",
+                start_idx=30,
+                end_idx=35,
+                why="The stumble lands right where the listener expects your main point.",
+                better_version="What I remember most is the morning light.",
+            ),
+            Issue(
+                title="'Like' as a softener",
+                quote="It was, like, really quiet",
+                start_idx=14,
+                end_idx=18,
+                why="'Like' dilutes an image that is strong on its own.",
+                better_version="It was utterly quiet up there.",
+            ),
+        ],
+        strengths=[
+            Strength(
+                title="Vivid closing image",
+                quote="gold on the snow",
+                note="A specific colour and surface make the scene easy to see.",
+            )
+        ],
+        progress="",
+        focus_followed="n/a",
+        focus_next=NextFocus(
+            title="Clean first sentence",
+            instruction=(
+                "Before you speak, take one breath, then say your main point in "
+                "your first sentence with no 'um' or 'so'."
+            ),
+        ),
+        suggestions=[Suggestion(original="really quiet", suggested="hushed")],
+        rubric=Rubric(
+            clarity=4, structure=3, concision=3, vocabulary=3, confidence=3, fluency=2
+        ),
+        notebook=_NOTEBOOK,
+    )
+
+
+class FakeCoachProvider:
+    """Returns (or raises) `responses` in order and records each request.
+
+    With no list it returns fake_review() on every call; an explicit list
+    raises IndexError once exhausted.
+    """
+
+    name = "fake"
+    model = "fake"
+
+    def __init__(self, responses: list[ReviewResponse | CoachError] | None = None):
+        self._responses = None if responses is None else list(responses)
+        self.calls: list[ReviewRequest] = []
+
+    def review(self, req: ReviewRequest) -> ReviewResponse:
+        self.calls.append(req)
+        if self._responses is None:
+            return fake_review()
+        if not self._responses:
+            raise IndexError("FakeCoachProvider has no responses left")
+        nxt = self._responses.pop(0)
+        if isinstance(nxt, CoachError):
+            raise nxt
+        return copy.deepcopy(nxt)

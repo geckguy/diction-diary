@@ -97,3 +97,28 @@ class Focus:
 class ModelStatus:
     state: Literal["missing", "downloading", "loading", "ready", "error"]
     progress: float | None = None
+
+
+@dataclass
+class WeekStats:
+    """Mean metric values over the sessions of one week (Monday start)."""
+
+    week_start: date
+    sessions: int
+    means: dict[str, float]
+
+
+@dataclass
+class TrendDigest:
+    """Facts the coach may cite as progress (spec §4.5); built by Python.
+
+    filler_terms maps a filler to its per-week counts, oldest week first.
+    focus_follow_rate is the share of reviews whose focus was followed.
+    """
+
+    session_count: int
+    weeks: list[WeekStats]
+    first_week: WeekStats | None
+    last_week: WeekStats | None
+    filler_terms: dict[str, list[int]]
+    focus_follow_rate: float | None
