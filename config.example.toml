@@ -1,0 +1,28 @@
+# Diction Diary configuration. Copy to config.toml and edit; every key is optional.
+
+# Address the server binds to.
+host = "127.0.0.1"
+# Port the server listens on.
+port = 8765
+# Directory for the database and recordings (gitignored).
+data_dir = "data"
+# Directory of the built web app the server serves.
+web_dir = "web/build"
+# Speech-to-text engine.
+transcriber = "crisper_turbo"
+# Coach provider.
+provider = "claude_code"
+# Model the coach provider uses.
+model = "opus"
+# Preparation time before recording, in seconds.
+prep_seconds = 300
+# Shortest recording accepted, in seconds.
+min_record_seconds = 60
+# Recording length to aim for, in seconds.
+target_record_seconds = 120
+# Recording stops automatically at this many seconds.
+max_record_seconds = 180
+# Recordings shorter than this many seconds get a "submit anyway or redo" warning.
+short_warning_seconds = 20
+# How long to wait for the coach before giving up, in seconds.
+coach_timeout_seconds = 180

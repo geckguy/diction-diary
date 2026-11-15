@@ -7,3 +7,7 @@ __pycache__/
 .env
 spikes/transcription/samples/
 spikes/transcription/out/
+config.toml
+web/build/
+.pytest_cache/
+.ruff_cache/
