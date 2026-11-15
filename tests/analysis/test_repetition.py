@@ -35,10 +35,18 @@ def test_certain_fillers_are_not_repetition():
     assert found("[UM] um [UH] uh") == []
 
 
-def test_repeat_must_be_adjacent_speech_words():
-    # a filler in between breaks adjacency; a [breath] is silence and does not
-    assert found("the um the") == []
+def test_certain_fillers_and_nonspeech_do_not_break_adjacency():
+    assert found("the um the") == [("repetition", "the", 0, 2)]
+    assert found("the, [UH], the cat") == [("repetition", "the", 0, 2)]
     assert found("the [breath] the") == [("repetition", "the", 0, 2)]
+
+
+def test_filler_between_repeats_is_repetition_not_restart():
+    assert found("I um I um went") == [("repetition", "i", 0, 2)]
+
+
+def test_restart_across_a_filler():
+    assert found("we should [UH] we should go") == [("restart", "we should", 0, 1)]
 
 
 def test_two_token_restart():

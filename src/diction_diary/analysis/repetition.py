@@ -1,8 +1,9 @@
 """Immediate repeats, restarts and overused words.
 
-Input is speech words only (see `phrases.speech_words`); "immediately"
-means adjacent in that list. Certain fillers are never repeats, and no
-filler or hedge term is ever an overused word, since the filler and
+Input is speech words only (see `phrases.speech_words`). "Immediately"
+means adjacent once certain fillers are skipped too, so `the [UH] the`
+and `I um I um` are repetitions. Certain fillers are never repeats, and
+no filler or hedge term is ever an overused word, since the filler and
 hedge findings already cover them.
 """
 
@@ -29,29 +30,33 @@ def find_repetition(words: list[Word], lex: Lexicon) -> list[Finding]:
     certain = {p[0] for p in lex.fillers_certain if len(p) == 1}
     findings: list[Finding] = []
 
+    # Repeats and restarts compare the words that are not certain fillers;
+    # spans still run over the original words (fillers included).
+    core = [w for w, t in zip(words, tokens) if t not in certain]
+    ct = [normalize_token(w.text) for w in core]
+
     # repetition: one finding per run of an identical token ("I I I")
     i = 0
-    while i < len(tokens):
+    while i < len(ct):
         j = i
-        while j + 1 < len(tokens) and tokens[j + 1] == tokens[i]:
+        while j + 1 < len(ct) and ct[j + 1] == ct[i]:
             j += 1
-        if j > i and tokens[i] not in certain:
-            findings.append(_finding("repetition", tokens[i], words, i, j))
+        if j > i:
+            findings.append(_finding("repetition", ct[i], core, i, j))
         i = j + 1
 
     # restart: a 2–3 token sequence immediately repeated; the span is the
     # abandoned first copy, and the longer match wins
     i = 0
-    while i < len(tokens):
+    while i < len(ct):
         for n in (3, 2):
-            seq = tokens[i : i + n]
+            seq = ct[i : i + n]
             if (
-                len(tokens[i + n : i + 2 * n]) == n
-                and seq == tokens[i + n : i + 2 * n]
+                len(ct[i + n : i + 2 * n]) == n
+                and seq == ct[i + n : i + 2 * n]
                 and len(set(seq)) > 1  # "I I I I" is a repetition run
-                and not set(seq) <= certain
             ):
-                findings.append(_finding("restart", " ".join(seq), words, i, i + n - 1))
+                findings.append(_finding("restart", " ".join(seq), core, i, i + n - 1))
                 i += n
                 break
         else:

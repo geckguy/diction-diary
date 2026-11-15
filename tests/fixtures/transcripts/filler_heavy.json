@@ -396,22 +396,34 @@
     13.8
    ],
    "repetition_count": [
-    1,
-    1
+    2,
+    2
    ],
    "avg_sentence_words": [
     7.1,
     7.2
+   ],
+   "mtld": [
+    43,
+    43
+   ],
+   "unique_words": [
+    32,
+    32
+   ],
+   "uncommon_word_ratio": [
+    0,
+    0
    ]
   },
   "findings": {
    "filler_high": 6,
    "filler_candidate": 8,
    "hedge": 6,
-   "repetition": 1,
+   "repetition": 2,
    "restart": 0,
    "overused": 0,
-   "starter": 3
+   "starter": 4
   }
  }
 }

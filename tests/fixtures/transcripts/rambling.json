@@ -437,6 +437,18 @@
    "avg_sentence_words": [
     13.75,
     13.75
+   ],
+   "mtld": [
+    12,
+    14
+   ],
+   "unique_words": [
+    26,
+    26
+   ],
+   "uncommon_word_ratio": [
+    0,
+    0
    ]
   },
   "findings": {

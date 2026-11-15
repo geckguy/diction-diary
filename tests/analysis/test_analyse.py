@@ -79,13 +79,30 @@ def test_metrics_exact_names_and_floats():
 
 
 def test_findings_merged_sorted_and_counted():
-    r = analyse(tr(W("Um I I think so. Um yes. Um no.")), duration_s=5.0)
+    r = analyse(tr(W("Um so I I think. Um so yes. Uh, so no.")), duration_s=5.0)
     assert [f.start_idx for f in r.findings] == sorted(f.start_idx for f in r.findings)
     assert {f.source for f in r.findings} == {"python"}
     c = counts(r.findings)
     assert c["filler_high"] == 3 and c["repetition"] == 1 and c["starter"] == 3
-    assert c["hedge"] == 1  # "i think" (the second I)
+    assert c["hedge"] == 1 and c["filler_candidate"] == 3  # "i think"; "so" x3
     assert r.metrics["repetition_count"] == 1.0
+
+
+def test_sentence_end_on_nonspeech_reaches_analyse():
+    m = analyse(tr(W("I went home [laughter]. Then I slept.")), duration_s=5.0).metrics
+    assert m["avg_sentence_words"] == 3.0 and m["word_count"] == 6
+
+
+def test_fixture_vocabulary_ordering():
+    m = {n: fixture_metrics(n) for n in ("fluent", "filler_heavy", "rambling")}
+    assert m["fluent"]["mtld"] > m["filler_heavy"]["mtld"] > m["rambling"]["mtld"]
+    assert m["fluent"]["uncommon_word_ratio"] > m["rambling"]["uncommon_word_ratio"]
+
+
+def fixture_metrics(name):
+    data = json.loads((FIXTURES / f"{name}.json").read_text("utf-8"))
+    words = [Word(**x) for x in data["words"]]
+    return analyse(tr(words), duration_s=data["duration_s"]).metrics
 
 
 def test_rates_per_minute():

@@ -41,7 +41,8 @@ def analyse(
 
     fillers = find_fillers_and_hedges(words, lex)
     repeats = find_repetition(words, lex)
-    structure, starters = structure_findings(words, lex)
+    # sentence ends may sit on non-speech tokens, so structure sees them all
+    structure, starters = structure_findings(transcript.words, lex)
     timing = timing_metrics(words, duration_s)
 
     minutes = timing["speaking_time_s"] / 60

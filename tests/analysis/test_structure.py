@@ -22,8 +22,41 @@ def test_starters_need_three():
     assert starters("So a. So b.") == []
 
 
-def test_starters_case_punctuation_and_brackets():
-    assert [t for _, t, s, _ in starters("[UM], a. Um b. UM. c.")] == ["um"] * 3
+def test_starter_is_first_token_after_certain_fillers():
+    assert starters("So a. [UM] so b. [UH], so c.") == [
+        ("starter", "so", 0, 0),
+        ("starter", "so", 3, 3),
+        ("starter", "so", 6, 6),
+    ]
+    # a filler opening is not itself a starter; only-filler sentences have none
+    assert starters("[UM], a. Um b. UM. c.") == []
+
+
+def test_starters_case_and_punctuation():
+    assert [t for _, t, _, _ in starters("AND a. And, b. and c.")] == ["and"] * 3
+
+
+def test_sentence_end_on_a_nonspeech_token():
+    ws = W("I went home [laughter]. Then I slept.")
+    assert split_sentences(ws, LEX) == [(0, 2), (4, 6)]
+
+
+def test_sentence_end_on_a_bare_punctuation_token():
+    ws = W("I went home . Then I slept .")
+    assert split_sentences(ws, LEX) == [(0, 2), (4, 6)]
+    m, _ = structure_findings(ws, LEX)
+    assert m == {"avg_sentence_words": 3.0}
+
+
+def test_pause_fallback_ignores_nonspeech_tokens():
+    # no terminal token anywhere; the [breath] sits in the 0.9 s gap
+    ws = [
+        w(0, "I", 0.0, 0.2),
+        w(1, "went", 0.2, 0.5),
+        w(2, "[breath]", 0.8, 0.9),
+        w(3, "home", 1.4, 1.8),
+    ]
+    assert split_sentences(ws, LEX) == [(0, 1), (3, 3)]
 
 
 def test_starter_mid_sentence_does_not_count():
