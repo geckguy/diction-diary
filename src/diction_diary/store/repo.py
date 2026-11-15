@@ -352,6 +352,16 @@ class Repo:
             for r in rows
         ]
 
+    def focus_followed_verdicts(self, until: date) -> list[str]:
+        """focus_followed of every review of a done session dated on or before `until`."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT r.focus_followed FROM reviews r JOIN sessions s ON s.id = r.session_id"
+                " WHERE s.status = ? AND s.date <= ? ORDER BY s.date, s.id",
+                (SessionStatus.DONE.value, until.isoformat()),
+            ).fetchall()
+        return [r[0] for r in rows]
+
     # Suggestions
 
     def save_suggestions(self, session_id: int, pairs: list[tuple[str, str]]) -> None:

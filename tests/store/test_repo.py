@@ -195,3 +195,13 @@ def test_notebook_versions(repo):
     versions = repo.notebook_versions()
     assert [(v[0], v[1]) for v in versions] == [(v1, None), (v2, sid)]
     assert isinstance(versions[0][2], datetime)
+
+
+def test_focus_followed_verdicts_done_sessions_until_date(repo):
+    a, b, c = _session(repo, D7), _session(repo, D8), _session(repo, D9)
+    for sid, followed in ((a, "yes"), (b, "partly"), (c, "no")):
+        repo.save_review(sid, "{}", "t", "i", followed)
+    repo.set_status(a, SessionStatus.DONE)
+    repo.set_status(c, SessionStatus.DONE)
+    assert repo.focus_followed_verdicts(D9) == ["yes", "no"]
+    assert repo.focus_followed_verdicts(D8) == ["yes"]
