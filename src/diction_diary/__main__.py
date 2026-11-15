@@ -3,11 +3,11 @@
 import argparse
 import sqlite3
 import sys
+import threading
 from datetime import date
 from pathlib import Path
 
 from diction_diary.config import ConfigError, load_config
-from diction_diary.models import ModelStatus
 
 DB_NAME = "diction.db"
 
@@ -29,6 +29,23 @@ def _fail(message: str) -> None:
     raise SystemExit(1)
 
 
+def _load_in_background(transcriber) -> None:
+    """Load the model off the main thread so the server answers at once.
+
+    Progress and failures show in /api/health; the reason is logged.
+    """
+
+    def run() -> None:
+        from diction_diary.transcribe import TranscriberError
+
+        try:
+            transcriber.ensure_model()
+        except TranscriberError:
+            pass  # already logged, and the status is "error"
+
+    threading.Thread(target=run, name="model-loader", daemon=True).start()
+
+
 def main(argv: list[str] | None = None) -> None:
     args = _parser().parse_args(sys.argv[1:] if argv is None else argv)
     # Robyn parses sys.argv when it is imported and would misread or reject our
@@ -39,6 +56,7 @@ def main(argv: list[str] | None = None) -> None:
     from diction_diary.app import AppDeps, build_app
     from diction_diary.store.db import connect, migrate
     from diction_diary.store.repo import Repo
+    from diction_diary.transcribe import FakeTranscriber, make_transcriber
 
     try:
         config = load_config(args.config)
@@ -51,17 +69,24 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, sqlite3.Error) as e:
         _fail(f"cannot open the database in {config.data_dir}: {e}")
 
-    status = ModelStatus("ready" if args.dev_fakes else "missing")
+    if args.dev_fakes:
+        transcriber = FakeTranscriber()
+    else:
+        try:
+            transcriber = make_transcriber(config)
+        except ConfigError as e:
+            _fail(str(e))
     deps = AppDeps(
         config=config,
         repo=Repo(conn),
         clock=date.today,
-        transcriber_status=lambda: status,
+        transcriber_status=transcriber.status,
         dev_fakes=args.dev_fakes,
     )
     app = build_app(deps)
     if app.is_port_in_use(config.port):
         _fail(f"port {config.port} is already in use; set `port` in config.toml")
+    _load_in_background(transcriber)
     app.start(host=config.host, port=config.port, _check_port=False)
 
 
