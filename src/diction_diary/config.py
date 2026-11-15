@@ -6,7 +6,7 @@ from pathlib import Path
 
 
 class ConfigError(Exception):
-    """Raised when a config file contains an unknown key or a bad value."""
+    """Raised when a config file is missing, is not valid TOML, or has a bad key or value."""
 
 
 @dataclass(frozen=True)
@@ -33,8 +33,13 @@ def load_config(path: Path | None) -> Config:
     """Return the defaults, overridden by any keys set in the TOML file at `path`."""
     if path is None:
         return Config()
-    with path.open("rb") as f:
-        raw = tomllib.load(f)
+    try:
+        with path.open("rb") as f:
+            raw = tomllib.load(f)
+    except OSError as e:
+        raise ConfigError(f"cannot read config file {path}: {e.strerror}") from e
+    except tomllib.TOMLDecodeError as e:
+        raise ConfigError(f"config file {path} is not valid TOML: {e}") from e
     types = {f.name: f.type for f in fields(Config)}
     overrides = {}
     for key, value in raw.items():

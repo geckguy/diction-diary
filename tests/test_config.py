@@ -54,3 +54,15 @@ def test_wrong_type_rejected(tmp_path):
 def test_example_config_matches_defaults():
     example = Path(__file__).parent.parent / "config.example.toml"
     assert load_config(example) == load_config(None)
+
+
+def test_missing_file_is_config_error(tmp_path):
+    with pytest.raises(ConfigError, match="nope.toml"):
+        load_config(tmp_path / "nope.toml")
+
+
+def test_bad_toml_is_config_error(tmp_path):
+    p = tmp_path / "config.toml"
+    p.write_text("port = = 1\n")
+    with pytest.raises(ConfigError, match="config.toml"):
+        load_config(p)

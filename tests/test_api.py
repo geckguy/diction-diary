@@ -1,0 +1,82 @@
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+from diction_diary.__main__ import main
+from diction_diary.api.handlers import resolve_web_file, upload_size
+from diction_diary.api.serialize import to_json
+from diction_diary.app import AppDeps, build_app
+from diction_diary.config import Config
+from diction_diary.models import ModelStatus, SessionStatus
+
+
+@dataclass
+class Thing:
+    when: date
+    status: SessionStatus
+    where: Path
+    tags: list[str]
+
+
+def test_to_json_converts_nested_values():
+    t = Thing(date(2026, 11, 9), SessionStatus.DONE, Path("data/a.webm"), ["x"])
+    assert to_json({"thing": t, "at": datetime(2026, 11, 9, 8, 30)}) == {
+        "thing": {
+            "when": "2026-11-09",
+            "status": "done",
+            "where": "data/a.webm",
+            "tags": ["x"],
+        },
+        "at": "2026-11-09T08:30:00",
+    }
+
+
+def test_resolve_web_file(tmp_path):
+    (tmp_path / "index.html").write_text("DD-INDEX")
+    (tmp_path / "_app").mkdir()
+    (tmp_path / "_app" / "a.js").write_text("js")
+    (tmp_path.parent / "secret.txt").write_text("no")
+    assert resolve_web_file(tmp_path, "") == tmp_path / "index.html"
+    assert resolve_web_file(tmp_path, "stats") == tmp_path / "index.html"
+    assert resolve_web_file(tmp_path, "_app/a.js") == (tmp_path / "_app/a.js").resolve()
+    assert resolve_web_file(tmp_path, "_app") == tmp_path / "index.html"
+    assert resolve_web_file(tmp_path, "../secret.txt") == tmp_path / "index.html"
+
+
+def test_upload_size_sums_file_bytes():
+    assert upload_size({"a.webm": b"x" * 5}, {"topic_id": "t0001"}) == {
+        "bytes": 5,
+        "topic_id": "t0001",
+    }
+
+
+def _endpoints(dev_fakes, tmp_path, repo):
+    deps = AppDeps(
+        config=Config(data_dir=tmp_path, web_dir=tmp_path),
+        repo=repo,
+        clock=date.today,
+        transcriber_status=lambda: ModelStatus("missing"),
+        dev_fakes=dev_fakes,
+    )
+    return {r.route for r in build_app(deps).router.get_routes()}
+
+
+def test_debug_routes_only_with_dev_fakes(tmp_path, repo):
+    without = _endpoints(False, tmp_path, repo)
+    assert "/api/health" in without
+    assert not [e for e in without if e.startswith("/api/_debug")]
+    with_fakes = _endpoints(True, tmp_path, repo)
+    assert {"/api/_debug/upload-size", "/api/_debug/worker-alive"} <= with_fakes
+
+
+def test_cli_config_errors_exit_cleanly(tmp_path, capsys):
+    bad = tmp_path / "config.toml"
+    bad.write_text("port = = 1\n")
+    for path in (tmp_path / "missing.toml", bad):
+        with pytest.raises(SystemExit) as e:
+            main(["serve", "--config", str(path)])
+        assert e.value.code != 0
+        err = capsys.readouterr().err
+        assert err.startswith("diction-diary: error:") and err.count("\n") == 1
