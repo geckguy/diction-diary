@@ -153,10 +153,12 @@ class Pipeline:
             with tempfile.TemporaryDirectory() as tmp:
                 wav = Path(tmp) / "audio.wav"
                 self._timed("convert_s", to_wav, audio, wav)
+                # Probe the wav, not the upload: Chrome's MediaRecorder WebM
+                # has no Duration element, so ffprobe reports N/A for it.
+                duration = probe_duration(wav)
                 transcript = self._timed(
                     "transcribe_s", self.transcriber.transcribe, wav
                 )
-            duration = probe_duration(audio)
         except Exception as e:  # AudioError, TranscriberError, or the model itself
             log.warning("session %d: transcription failed: %s", s.id, e, exc_info=True)
             self.repo.set_status(s.id, S.FAILED, "transcription")

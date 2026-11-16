@@ -141,3 +141,12 @@ def test_cross_origin_upload_rejected(live_server, webm_tone):
 def test_two_quick_uploads_both_finish(live_server, webm_tone):
     ids = [upload(live_server, webm_tone).json()["id"] for _ in range(2)]
     assert [finished(live_server, i)["status"] for i in ids] == ["done", "done"]
+
+
+def test_live_browser_webm_upload_to_done(live_server, live_webm):
+    """A header-less MediaRecorder-style WebM (no Duration element) gets reviewed."""
+    r = upload(live_server, live_webm.read_bytes(), content_type="audio/webm")
+    assert r.status_code == 201
+    body = finished(live_server, r.json()["id"])
+    assert body["status"] == "done", body
+    assert body["duration_s"] == pytest.approx(2.0, abs=0.2)

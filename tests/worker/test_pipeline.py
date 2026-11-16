@@ -7,7 +7,8 @@ from diction_diary.coach.base import CoachError
 from diction_diary.coach.fake import FakeCoachProvider, fake_review
 from diction_diary.coach.schema import AddedFinding, FindingVerdict
 from diction_diary.models import RUBRIC_DIMENSIONS, SessionStatus, Transcript, Word
-from diction_diary.transcribe import FakeTranscriber
+from diction_diary.transcribe import AudioError, FakeTranscriber
+from diction_diary.transcribe.audio import probe_duration
 
 S = SessionStatus
 
@@ -279,3 +280,26 @@ def test_done_write_is_atomic(make_pipe, repo, sid, monkeypatch):
     assert "wpm" in m and "rubric_clarity" not in m  # llm writes rolled back
     assert [f for f in repo.get_findings(sid) if f.source == "llm"] == []
     assert repo.latest_notebook() is None
+
+
+def test_live_browser_webm_reaches_done(make_pipe, repo, live_webm, coach):
+    """Chrome's MediaRecorder WebM has no duration in its header (I1)."""
+    with pytest.raises(AudioError):
+        probe_duration(live_webm)  # the fixture really is header-less
+    sid = repo.create_session(date(2026, 11, 9), "t0001", 1, None, str(live_webm))
+    make_pipe(coach=coach).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.DONE, None)
+    assert s.duration_s == pytest.approx(2.0, abs=0.1)
+    assert len(coach.calls) == 1
+
+
+def test_ensure_model_failure_fails_as_transcription(make_pipe, repo, sid, coach):
+    class Unloadable(FakeTranscriber):
+        def ensure_model(self, progress=None):
+            raise RuntimeError("model files missing")
+
+    make_pipe(Unloadable(), coach).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.FAILED, "transcription")
+    assert coach.calls == [] and repo.get_transcript(sid) is None
