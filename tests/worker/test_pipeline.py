@@ -1,0 +1,281 @@
+import json
+from datetime import date
+
+import pytest
+
+from diction_diary.coach.base import CoachError
+from diction_diary.coach.fake import FakeCoachProvider, fake_review
+from diction_diary.coach.schema import AddedFinding, FindingVerdict
+from diction_diary.models import RUBRIC_DIMENSIONS, SessionStatus, Transcript, Word
+from diction_diary.transcribe import FakeTranscriber
+
+S = SessionStatus
+
+
+def words_transcript(texts: list[str], spacing: float = 0.5) -> Transcript:
+    words = [
+        Word(i, t, i * spacing, i * spacing + spacing * 0.8, None)
+        for i, t in enumerate(texts)
+    ]
+    return Transcript(" ".join(texts), words, "en")
+
+
+def test_happy_path_stores_everything(pipe, repo, sid, tmp_path):
+    pipe.process(sid)
+    s = repo.get_session(sid)
+    assert s.status == S.DONE and s.error is None
+    assert repo.get_review_json(sid)
+    assert repo.latest_notebook() == fake_review().notebook
+    assert (tmp_path / "data" / "notebook.md").read_text() == fake_review().notebook
+    m = repo.get_metrics(sid)
+    assert "wpm" in m and "rubric_clarity" in m and "llm_fillers_confirmed_per_min" in m
+    assert {f"rubric_{d}" for d in RUBRIC_DIMENSIONS} <= set(m)
+    assert repo.topic_log()[-1].action == "done"
+    assert (s.transcriber, s.provider, s.model) == ("fake", "fake", "fake")
+    assert s.duration_s == pytest.approx(1.0, abs=0.1)
+    assert repo.get_transcript(sid).words
+    llm = [f for f in repo.get_findings(sid) if f.source == "llm"]
+    assert [(f.kind, f.verdict) for f in llm] == [("restart", "added")]
+    assert set(pipe.timings) == {"convert_s", "transcribe_s", "analyse_s", "coach_s"}
+
+
+def test_no_speech_skips_coach(make_pipe, repo, sid, coach):
+    t = words_transcript(["[breath]", "Hello", "there", "[laughter]", "friend."])
+    make_pipe(FakeTranscriber(t), coach).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.FAILED, "no_speech") and coach.calls == []
+    assert repo.get_transcript(sid) == t  # kept for the record
+
+
+def test_five_breaths_are_no_speech(make_pipe, repo, sid, coach):
+    t = words_transcript(["[breath]"] * 5 + ["hi"])
+    make_pipe(FakeTranscriber(t), coach).process(sid)
+    assert repo.get_session(sid).error == "no_speech" and coach.calls == []
+
+
+def test_five_fillers_are_no_speech(make_pipe, repo, sid, coach):
+    t = words_transcript(["[UM]", "[UH]", "[UM]", "um,", "Uh."])
+    make_pipe(FakeTranscriber(t), coach).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.FAILED, "no_speech") and coach.calls == []
+
+
+def test_five_real_words_among_fillers_are_speech(make_pipe, repo, sid):
+    t = words_transcript(["[UM]", "I", "[UH]", "went", "there", "last", "year."])
+    coach = FakeCoachProvider([fake_review().model_copy(update={"added_findings": []})])
+    make_pipe(FakeTranscriber(t), coach).process(sid)
+    assert repo.get_session(sid).status == S.DONE and len(coach.calls) == 1
+
+
+def test_coach_failure_keeps_python_results(make_pipe, repo, sid):
+    coach = FakeCoachProvider([CoachError("timeout", "slow")])
+    make_pipe(coach=coach).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.COACH_PENDING, "coach_timeout")
+    assert "wpm" in repo.get_metrics(sid)
+    assert "rubric_clarity" not in repo.get_metrics(sid)
+    assert repo.get_review_json(sid) is None
+    assert repo.get_findings(sid) and repo.get_transcript(sid)
+    assert repo.latest_notebook() is None
+    assert [e.action for e in repo.topic_log()] == []
+
+
+def _adoption(repo, session_id=1):
+    """adopted_count of the suggestions made in `session_id`."""
+    return repo.conn.execute(
+        "SELECT adopted_count FROM suggestions WHERE session_id = ? ORDER BY id",
+        (session_id,),
+    ).fetchall()
+
+
+def test_retry_from_coach_pending_is_idempotent(make_pipe, make_session, repo):
+    # an earlier session suggested a word this transcript uses, so adoption counts
+    earlier = make_session()
+    assert earlier == 1
+    repo.save_suggestions(earlier, [("very quiet", "quiet")])
+    sid = make_session()
+    coach = FakeCoachProvider([CoachError("exit", "logged out"), fake_review()])
+    pipe = make_pipe(coach=coach)
+    pipe.process(sid)
+    assert repo.get_session(sid).status == S.COACH_PENDING
+    python_before = len([f for f in repo.get_findings(sid) if f.source == "python"])
+    assert [tuple(r) for r in _adoption(repo)] == [(0,)]
+
+    repo.set_status(sid, S.ANALYSING)  # what POST /retry does
+    pipe.process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.DONE, None)
+    findings = repo.get_findings(sid)
+    assert len([f for f in findings if f.source == "python"]) == python_before
+    assert len([f for f in findings if f.source == "llm"]) == 1
+    assert [tuple(r) for r in _adoption(repo)] == [(1,)]  # counted exactly once
+    assert len(coach.calls) == 2
+    # a verdict landed on a python finding id from this run
+    assert any(f.verdict in ("confirmed", "rejected") for f in findings)
+
+    pipe.process(sid)  # done: a stray re-enqueue changes nothing
+    assert len(coach.calls) == 2 and [tuple(r) for r in _adoption(repo)] == [(1,)]
+    assert len(repo.notebook_versions()) == 1
+    assert len(repo.get_findings(sid)) == len(findings)
+
+
+def test_retry_passes_previous_attempt(pipe, make_session, repo, coach):
+    first = make_session()
+    pipe.process(first)
+    second = make_session(attempt=2, parent=first)
+    pipe.process(second)
+    assert coach.calls[0].previous_attempt is None
+    assert coach.calls[-1].previous_attempt == fake_review()
+    assert repo.get_session(second).status == S.DONE
+
+
+def test_request_carries_history_and_repo_ids(pipe, make_session, repo, coach):
+    first = make_session()
+    pipe.process(first)
+    second = make_session()
+    pipe.process(second)
+    req = coach.calls[-1]
+    ids = {f.id for f in repo.get_findings(second) if f.source == "python"}
+    assert {f.id for f in req.analysis.findings} == ids and None not in ids
+    assert req.notebook == fake_review().notebook
+    assert req.topic.id == "t0001"
+    assert req.transcript == repo.get_transcript(second)
+
+
+def test_rejected_filler_not_counted(make_pipe, repo, sid):
+    # two certain fillers; speech runs from 0 s to 60 s
+    texts = ["[UM]", "I", "went", "[UH]", "to", "the", "shop", "today."]
+    words = [Word(i, t, i * 8.0, i * 8.0 + 0.5, None) for i, t in enumerate(texts)]
+    words[-1] = Word(7, "today.", 59.0, 60.0, None)
+    t = Transcript(" ".join(texts), words, "en")
+
+    class Coach(FakeCoachProvider):
+        def review(self, req):
+            self.calls.append(req)
+            fillers = [f.id for f in req.analysis.findings if f.kind == "filler"]
+            assert len(fillers) == 2
+            return fake_review().model_copy(
+                update={
+                    "finding_verdicts": [
+                        FindingVerdict(finding_id=fillers[0], verdict="rejected"),
+                        FindingVerdict(finding_id=fillers[1], verdict="confirmed"),
+                        FindingVerdict(finding_id=9999, verdict="confirmed"),
+                    ],
+                    "added_findings": [],
+                }
+            )
+
+    make_pipe(FakeTranscriber(t), Coach()).process(sid)
+    m = repo.get_metrics(sid)
+    assert m["speaking_time_s"] == 60.0
+    assert m["llm_fillers_confirmed_per_min"] == 1.0
+    verdicts = [f.verdict for f in repo.get_findings(sid) if f.kind == "filler"]
+    assert verdicts == ["rejected", "confirmed"]
+
+
+def test_added_filler_counts_and_odd_kinds_are_normalised(make_pipe, repo, sid):
+    texts = ["I", "went", "to", "the", "shop", "er", "today."]
+    words = [Word(i, t, i * 10.0, i * 10.0 + 0.5, None) for i, t in enumerate(texts)]
+    t = Transcript(" ".join(texts), words, "en")
+    added = [
+        AddedFinding(kind="Filler", term="er", start_idx=5, end_idx=5, note="n"),
+        AddedFinding(kind="weird thing", term="shop", start_idx=4, end_idx=4, note="n"),
+        AddedFinding(kind="filler", term="x", start_idx=6, end_idx=99, note="n"),
+    ]
+    review = fake_review().model_copy(
+        update={"finding_verdicts": [], "added_findings": added}
+    )
+    make_pipe(FakeTranscriber(t), FakeCoachProvider([review])).process(sid)
+    llm = [f for f in repo.get_findings(sid) if f.source == "llm"]
+    assert [(f.kind, f.verdict) for f in llm] == [
+        ("filler", "added"),
+        ("other", "added"),
+    ]
+    # the python pass found "er" too (not rejected), plus one added: 2 per minute
+    m = repo.get_metrics(sid)
+    assert m["speaking_time_s"] == 60.5
+    assert m["llm_fillers_confirmed_per_min"] == pytest.approx(2 / (60.5 / 60))
+
+
+def test_issue_spans_checked_against_all_stored_words(make_pipe, repo, sid):
+    # a [breath] means the speech word count is lower than the stored word count;
+    # a span on the last stored word must survive
+    texts = ["[breath]", "One", "two", "three", "four", "five", "six."]
+    t = words_transcript(texts)
+    review = fake_review()
+    issue = review.issues[0].model_copy(update={"start_idx": 5, "end_idx": 6})
+    review = review.model_copy(
+        update={"issues": [issue, review.issues[1]], "added_findings": []}
+    )
+    make_pipe(FakeTranscriber(t), FakeCoachProvider([review])).process(sid)
+    stored = json.loads(repo.get_review_json(sid))
+    assert (stored["issues"][0]["start_idx"], stored["issues"][0]["end_idx"]) == (5, 6)
+
+
+def test_audio_error_fails_as_transcription(make_pipe, repo, tmp_path, coach):
+    bad = tmp_path / "bad.webm"
+    bad.write_bytes(b"not audio")
+    sid = repo.create_session(date(2026, 11, 9), "t0001", 1, None, str(bad))
+    make_pipe(coach=coach).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.FAILED, "transcription") and coach.calls == []
+
+
+def test_transcriber_exception_fails_as_transcription(make_pipe, repo, sid, coach):
+    class Broken(FakeTranscriber):
+        def transcribe(self, wav):
+            raise RuntimeError("MPS out of memory")
+
+    make_pipe(Broken(), coach).process(sid)
+    assert (repo.get_session(sid).status, repo.get_session(sid).error) == (
+        S.FAILED,
+        "transcription",
+    )
+
+
+def test_transcribe_loads_the_model_first(make_pipe, repo, sid):
+    loads = []
+
+    class Lazy(FakeTranscriber):
+        def ensure_model(self, progress=None):
+            loads.append(1)
+
+    make_pipe(Lazy()).process(sid)
+    assert loads == [1] and repo.get_session(sid).status == S.DONE
+
+
+def test_other_exception_fails_as_internal(make_pipe, repo, sid, caplog):
+    class Odd(FakeCoachProvider):
+        def review(self, req):
+            raise KeyError("bug")
+
+    make_pipe(coach=Odd()).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.FAILED, "internal")
+    assert "Traceback" in caplog.text or any(r.exc_info for r in caplog.records)
+
+
+def test_resume_from_analysing_skips_transcription(make_pipe, repo, sid, coach):
+    make_pipe(coach=FakeCoachProvider([CoachError("invalid")])).process(sid)
+    repo.set_status(sid, S.ANALYSING)
+
+    class Never(FakeTranscriber):
+        def transcribe(self, wav):
+            raise AssertionError("transcribed again")
+
+    make_pipe(Never(), coach).process(sid)
+    assert repo.get_session(sid).status == S.DONE
+
+
+def test_done_write_is_atomic(make_pipe, repo, sid, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(repo, "save_review", boom)
+    make_pipe().process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.FAILED, "internal")
+    m = repo.get_metrics(sid)
+    assert "wpm" in m and "rubric_clarity" not in m  # llm writes rolled back
+    assert [f for f in repo.get_findings(sid) if f.source == "llm"] == []
+    assert repo.latest_notebook() is None

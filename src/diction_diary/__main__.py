@@ -1,6 +1,14 @@
-"""Command line: `diction-diary [serve] [--config PATH] [--dev-fakes]`."""
+"""Command line.
+
+    diction-diary [serve] [--config PATH] [--dev-fakes]
+    diction-diary process AUDIO [--topic ID] [--config PATH] [--dev-fakes]
+
+`process` runs one recording through the pipeline synchronously and prints the
+review and the seconds spent in each stage.
+"""
 
 import argparse
+import shutil
 import sqlite3
 import sys
 import threading
@@ -16,7 +24,9 @@ DEFAULT_CONFIG = Path("config.toml")
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="diction-diary")
-    p.add_argument("command", nargs="?", default="serve", choices=["serve"])
+    p.add_argument("command", nargs="?", default="serve", choices=["serve", "process"])
+    p.add_argument("audio", nargs="?", type=Path, help="process: the recording")
+    p.add_argument("--topic", help="process: a topic id (default: today's topic)")
     p.add_argument(
         "--config",
         type=Path,
@@ -44,6 +54,23 @@ def local_today(now: Callable[[], datetime] | None = None) -> date:
     """
     current = now() if now is not None else datetime.now().astimezone()
     return current.date()
+
+
+def make_coach(config, dev_fakes: bool):
+    """The fake coach under --dev-fakes, else the provider config.toml names."""
+    if dev_fakes:
+        from diction_diary.coach.fake import FakeCoachProvider
+
+        return FakeCoachProvider()
+    if config.provider != "claude_code":
+        raise ConfigError(
+            f"unknown provider {config.provider!r}; expected one of: claude_code"
+        )
+    from diction_diary.coach.claude_code import ClaudeCodeProvider
+
+    return ClaudeCodeProvider(
+        model=config.model, timeout_s=config.coach_timeout_seconds
+    )
 
 
 def _fail(message: str) -> None:
@@ -74,6 +101,13 @@ def main(argv: list[str] | None = None) -> None:
     # flags (it even has its own --help), so it only ever sees the program name.
     if argv is None:
         sys.argv = sys.argv[:1]
+    if args.command == "process":
+        if args.audio is None:
+            _fail("process needs an audio file: diction-diary process AUDIO")
+        if not args.audio.is_file():
+            _fail(f"audio file not found: {args.audio}")
+    elif args.audio is not None or args.topic is not None:
+        _fail("AUDIO and --topic are only for `process`")
 
     from diction_diary.app import AppDeps, build_app
     from diction_diary.store.db import connect, migrate
@@ -81,6 +115,8 @@ def main(argv: list[str] | None = None) -> None:
     from diction_diary.topics.bank import load_bank
     from diction_diary.topics.today import TodayService
     from diction_diary.transcribe import FakeTranscriber, make_transcriber
+    from diction_diary.worker.pipeline import Pipeline
+    from diction_diary.worker.queue import Worker
 
     try:
         config = load_config(config_path(args.config))
@@ -93,14 +129,21 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, sqlite3.Error) as e:
         _fail(f"cannot open the database in {config.data_dir}: {e}")
 
-    if args.dev_fakes:
-        transcriber = FakeTranscriber()
-    else:
-        try:
-            transcriber = make_transcriber(config)
-        except ConfigError as e:
-            _fail(str(e))
+    try:
+        transcriber = FakeTranscriber() if args.dev_fakes else make_transcriber(config)
+        coach = make_coach(config, args.dev_fakes)
+    except ConfigError as e:
+        _fail(str(e))
     repo = Repo(conn)
+    bank = load_bank()
+    today = TodayService(repo, bank, local_today)
+    pipeline = Pipeline(
+        repo, transcriber, coach, {t.id: t for t in bank}, config, local_today
+    )
+
+    if args.command == "process":
+        _process(args, pipeline, today)
+        return
 
     deps = AppDeps(
         config=config,
@@ -108,13 +151,72 @@ def main(argv: list[str] | None = None) -> None:
         clock=local_today,
         transcriber_status=transcriber.status,
         dev_fakes=args.dev_fakes,
-        today=TodayService(repo, load_bank(), local_today),
+        today=today,
+        worker=Worker(pipeline),
+        transcriber=transcriber,
+        coach=coach,
     )
     app = build_app(deps)
     if app.is_port_in_use(config.port):
         _fail(f"port {config.port} is already in use; set `port` in config.toml")
     _load_in_background(transcriber)
     app.start(host=config.host, port=config.port, _check_port=False)
+
+
+def _process(args, pipeline, today) -> None:
+    """Store the recording as a new session, run it, print the review."""
+    from diction_diary.transcribe import TranscriberError
+
+    repo = pipeline.repo
+    if args.topic is not None:
+        if today.topic(args.topic) is None:
+            _fail(f"unknown topic {args.topic!r}")
+        topic_id = args.topic
+    else:
+        topic_id = today.get_today().topic.id
+    d = local_today()
+    ext = args.audio.suffix.lower().lstrip(".") or "audio"
+    audio_dir = pipeline.config.data_dir / "audio"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    with repo.transaction():
+        sid = repo.create_session(d, topic_id, 1, None, "")
+        dst = audio_dir / f"{d.isoformat()}_s{sid:04d}.{ext}"
+        shutil.copyfile(args.audio, dst)
+        repo.set_session_meta(sid, audio_path=str(dst))
+
+    print(f"Loading the transcription model ({pipeline.transcriber.name})...")
+    try:
+        pipeline.transcriber.ensure_model()  # transcribe() raises without a load
+    except TranscriberError as e:
+        _fail(str(e))
+    pipeline.process(sid)
+    _print_result(repo, sid, topic_id, pipeline.timings)
+
+
+def _print_result(repo, sid: int, topic_id: str, timings: dict[str, float]) -> None:
+    import json
+
+    s = repo.get_session(sid)
+    status = s.status.value + (f" ({s.error})" if s.error else "")
+    print(f"Session {sid} ({s.date.isoformat()}, topic {topic_id}): {status}")
+    raw = repo.get_review_json(sid)
+    if raw is not None:
+        r = json.loads(raw)
+        print(f"\nGist: {r['gist']}\n\nIssues:")
+        for n, i in enumerate(r["issues"], 1):
+            print(f'  {n}. {i["title"]}\n     "{i["quote"]}"')
+            print(f"     Why: {i['why']}\n     Better: {i['better_version']}")
+        f = r["focus_next"]
+        print(f"\nFocus next: {f['title']}: {f['instruction']}")
+        print("Rubric: " + ", ".join(f"{k} {v}" for k, v in r["rubric"].items()))
+    stages = ", ".join(
+        f"{name} {timings[f'{name}_s']:.2f} s"
+        for name in ("convert", "transcribe", "analyse", "coach")
+        if f"{name}_s" in timings
+    )
+    print(f"\nStages: {stages or 'none ran'}")
+    if s.status.value != "done":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

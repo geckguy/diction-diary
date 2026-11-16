@@ -186,3 +186,72 @@ def test_local_today_is_the_local_date_not_utc():
     early = datetime(2026, 11, 10, 0, 30, tzinfo=timezone(timedelta(hours=9)))
     assert local_today(lambda: early) == date(2026, 11, 10)
     assert local_today() == datetime.now().astimezone().date()
+
+
+def test_startup_handler_starts_the_worker_and_the_probe(tmp_path, repo):
+    from robyn.events import Events
+
+    started = []
+
+    class Probe:
+        def start(self):
+            started.append("probe")
+
+    class FakeWorker:
+        def start(self):
+            started.append("worker")
+
+        def is_alive(self):
+            return True
+
+    deps = _deps(tmp_path, repo, dev_fakes=True)
+    deps.login_probe, deps.worker = Probe(), FakeWorker()
+    app = build_app(deps)
+    app.event_handlers[Events.STARTUP].handler()
+    assert started == ["worker", "probe"]
+    from diction_diary.api.handlers import worker_alive
+
+    assert worker_alive(deps.worker) == {"alive": True}
+    assert worker_alive(None) == {"alive": False}
+
+
+def test_session_routes_need_a_worker_and_today(tmp_path, repo):
+    from diction_diary.topics.bank import Topic
+    from diction_diary.topics.today import TodayService
+
+    svc = TodayService(
+        repo, [Topic("t1", "p", "food", "story", "known", None)], date.today
+    )
+    deps = _deps(tmp_path, repo, today=svc)
+    routes = {r.route for r in build_app(deps).router.get_routes()}
+    assert "/api/sessions" not in routes and "/api/notebook" in routes
+    deps = _deps(tmp_path, repo, today=svc)
+    deps.worker = object()
+    routes = {r.route for r in build_app(deps).router.get_routes()}
+    assert {
+        "/api/sessions",
+        "/api/sessions/:id",
+        "/api/sessions/:id/retry",
+        "/api/sessions/:id/audio",
+    } <= routes
+
+
+def test_handler_exceptions_become_json_500():
+    from types import SimpleNamespace
+
+    from diction_diary.api.handlers import ApiError
+    from diction_diary.api.routes import _safe
+
+    req = SimpleNamespace(method="GET", url=SimpleNamespace(path="/api/x"))
+
+    def boom(request):
+        raise RuntimeError("bug")
+
+    def refused(request):
+        raise ApiError(409, "cannot_retry")
+
+    r = _safe(boom)(req)
+    assert r.status_code == 500 and r.description == '{"error": "internal"}'
+    r = _safe(refused)(req)
+    assert r.status_code == 409 and r.description == '{"error": "cannot_retry"}'
+    assert _safe(lambda request: (201, {"id": 1}))(req).status_code == 201

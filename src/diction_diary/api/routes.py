@@ -1,18 +1,52 @@
 """Adapts Robyn requests and responses to the plain handlers in handlers.py."""
 
+import functools
 import json
+import logging
 import mimetypes
 
 from robyn import Request, Response, Robyn
 
 from diction_diary.api import handlers
+from diction_diary.api.handlers import ApiError
+
+log = logging.getLogger(__name__)
 
 
 def _json(status: int, body) -> Response:
     return Response(status, {"Content-Type": "application/json"}, json.dumps(body))
 
 
-def register(app: Robyn, deps, worker) -> None:
+def _safe(fn):
+    """JSON bodies for errors: ApiError -> its status and code; anything else is
+    logged and becomes 500 {"error": "internal"} instead of Robyn's text 500."""
+
+    @functools.wraps(fn)
+    def wrapper(request: Request):
+        try:
+            out = fn(request)
+        except ApiError as e:
+            return _json(e.status, {"error": e.code})
+        except Exception:
+            log.exception("%s %s failed", request.method, request.url.path)
+            return _json(500, {"error": "internal"})
+        if isinstance(out, Response):
+            return out
+        if isinstance(out, tuple):
+            return _json(*out)
+        return _json(200, out)
+
+    return wrapper
+
+
+def _session_id(request: Request) -> int:
+    try:
+        return int(request.path_params["id"])
+    except (KeyError, ValueError):
+        raise ApiError(404, "not_found") from None
+
+
+def register(app: Robyn, deps) -> None:
     @app.before_request()
     def guard(request: Request):
         error = handlers.request_guard(
@@ -26,29 +60,64 @@ def register(app: Robyn, deps, worker) -> None:
         return request
 
     @app.get("/api/health")
+    @_safe
     def health(request: Request):
         return handlers.health(deps, deep=request.query_params.get("deep", None) == "1")
 
     if deps.today is not None:
 
         @app.get("/api/today")
+        @_safe
         def today(request: Request):
             return handlers.today(deps)
 
         @app.post("/api/today/skip")
+        @_safe
         def skip_today(request: Request):
             return handlers.skip_today(deps)
+
+    if deps.today is not None and deps.worker is not None:
+
+        @app.post("/api/sessions")
+        @_safe
+        def create_session(request: Request):
+            # Robyn keys request.files by the uploaded file's name, not the form
+            # field, and drops each part's Content-Type (see handlers.audio_ext).
+            return handlers.create_session(deps, request.files, request.form_data)
+
+        @app.get("/api/sessions/:id")
+        @_safe
+        def get_session(request: Request):
+            return handlers.get_session(deps, _session_id(request))
+
+        @app.post("/api/sessions/:id/retry")
+        @_safe
+        def retry_session(request: Request):
+            return handlers.retry_session(deps, _session_id(request))
+
+        @app.get("/api/sessions/:id/audio")
+        @_safe
+        def session_audio(request: Request):
+            data, kind = handlers.session_audio(deps, _session_id(request))
+            return Response(200, {"Content-Type": kind}, data)
+
+    @app.get("/api/notebook")
+    @_safe
+    def notebook(request: Request):
+        return handlers.notebook(deps)
 
     if deps.dev_fakes:
 
         @app.post("/api/_debug/upload-size")
+        @_safe
         def upload_size(request: Request):
             # Robyn keys request.files by the uploaded file's name, not the form field.
             return handlers.upload_size(request.files, request.form_data)
 
         @app.get("/api/_debug/worker-alive")
+        @_safe
         def worker_alive(request: Request):
-            return handlers.worker_alive(worker)
+            return handlers.worker_alive(deps.worker)
 
     @app.get("/api/*rest")
     def api_not_found_get(request: Request):

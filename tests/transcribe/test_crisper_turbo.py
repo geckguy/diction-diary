@@ -1,5 +1,6 @@
 """The real adapter's state machine and word mapping, with the model stubbed out."""
 
+import sys
 import threading
 from pathlib import Path
 from types import SimpleNamespace
@@ -296,3 +297,21 @@ def test_unknown_size_shows_downloading_without_a_percentage():
         (s.state, s.progress) == ("downloading", None) for s in during
     )
     assert t.status().state == "ready"
+
+
+def test_mps_cache_freed_even_when_decode_fails(monkeypatch, tmp_path):
+    freed = []
+    fake_torch = SimpleNamespace(
+        mps=SimpleNamespace(empty_cache=lambda: freed.append(1))
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    class Model:
+        def transcribe(self, *a, **k):
+            raise RuntimeError("MPS backend out of memory")
+
+    t = CrisperTurboTranscriber()
+    t._device = "mps"
+    with pytest.raises(RuntimeError):
+        t._run(Model(), tmp_path / "a.wav")
+    assert freed == [1]

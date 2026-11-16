@@ -378,10 +378,11 @@ class CrisperTurboTranscriber:
             self._run(model, wav)
 
     def _run(self, model, wav: Path):
-        result = model.transcribe(str(wav), language=LANGUAGE, word_timestamps=True)
-        if self._device == "mps":
-            import torch
+        try:
+            return model.transcribe(str(wav), language=LANGUAGE, word_timestamps=True)
+        finally:  # free MPS memory after a failed decode too
+            if self._device == "mps":
+                import torch
 
-            gc.collect()
-            torch.mps.empty_cache()
-        return result
+                gc.collect()
+                torch.mps.empty_cache()

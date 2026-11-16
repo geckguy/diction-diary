@@ -133,3 +133,15 @@ def test_rubric_dimensions_match_the_schema():
     rubric_metrics = {f"rubric_{d}" for d in RUBRIC_DIMENSIONS}
     assert RUBRIC_METRICS == rubric_metrics
     assert rubric_metrics <= set(DIGEST_METRICS)
+
+
+def test_fake_provider_default_echoes_request_finding_ids():
+    from types import SimpleNamespace
+
+    from diction_diary.models import Finding
+
+    findings = [Finding("filler", "um", 0, 0, "python", id=i) for i in (41, 42, 43)]
+    req = SimpleNamespace(analysis=SimpleNamespace(findings=findings))
+    r = FakeCoachProvider().review(req)
+    assert [v.finding_id for v in r.finding_verdicts] == [41, 42]
+    assert [v.verdict for v in r.finding_verdicts] == ["confirmed", "rejected"]

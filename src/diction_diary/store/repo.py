@@ -305,6 +305,19 @@ class Repo:
             ).fetchall()
         return {r["name"]: r["value"] for r in rows}
 
+    def metrics_by_source(self, session_id: int) -> dict[str, dict[str, float]]:
+        """{source: {name: value}} for one session, e.g. {"python": {...}}."""
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT name, value, source FROM metrics WHERE session_id = ?"
+                " ORDER BY source, name",
+                (session_id,),
+            ).fetchall()
+        out: dict[str, dict[str, float]] = {}
+        for r in rows:
+            out.setdefault(r["source"], {})[r["name"]] = r["value"]
+        return out
+
     def metric_rows(
         self, since: date | None
     ) -> list[tuple[int, date, str, str, float, str]]:

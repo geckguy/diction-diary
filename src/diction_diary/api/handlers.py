@@ -1,12 +1,59 @@
-"""Request handlers: plain values in, plain values out. No Robyn types here."""
+"""Request handlers: plain values in, plain values out. No Robyn types here.
 
+A handler signals an HTTP error by raising ApiError; routes.py turns it into a
+JSON `{"error": code}` response.
+"""
+
+import json
 from pathlib import Path
 
 from diction_diary.api.serialize import to_json
 from diction_diary.health import check_health
+from diction_diary.models import SessionStatus
 
 NOT_FOUND = {"error": "not_found"}
 SAFE_METHODS = frozenset({"GET", "HEAD"})
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
+# Media type -> file extension. Browsers add parameters (`;codecs=opus`).
+AUDIO_TYPES = {
+    "audio/webm": "webm",
+    "video/webm": "webm",
+    "audio/mp4": "mp4",
+    "video/mp4": "mp4",
+    "audio/m4a": "m4a",
+    "audio/x-m4a": "m4a",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+    "audio/wave": "wav",
+    "audio/x-wav": "wav",
+    "audio/vnd.wave": "wav",
+}
+AUDIO_EXTS = frozenset(AUDIO_TYPES.values())
+EXT_TYPES = {"webm": "audio/webm", "mp4": "audio/mp4", "m4a": "audio/mp4",
+             "ogg": "audio/ogg", "wav": "audio/wav"}  # fmt: skip
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str) -> None:
+        super().__init__(f"{status} {code}")
+        self.status = status
+        self.code = code
+
+
+def audio_ext(content_type: str | None, filename: str) -> str | None:
+    """The stored extension for an upload, or None when the type is unsupported.
+
+    Robyn drops each multipart part's own Content-Type, so the client sends the
+    recording's type (MediaRecorder's `blob.type`) as the `content_type` form
+    field. Only the media type counts, not its parameters. Without that field the
+    filename's extension decides; a browser names a bare FormData blob "blob".
+    """
+    if content_type and content_type.strip():
+        media = content_type.split(";", 1)[0].strip().lower()
+        return AUDIO_TYPES.get(media)
+    ext = Path(filename).suffix.lower().lstrip(".")
+    return ext if ext in AUDIO_EXTS else None
 
 
 def request_guard(
@@ -51,6 +98,131 @@ def resolve_web_file(web_dir: Path, path: str) -> Path:
     return web_dir / "index.html"
 
 
+# Sessions
+
+
+def _parent(deps, raw: str | None):
+    if raw is None or not raw.strip():
+        return None
+    try:
+        parent = deps.repo.get_session(int(raw))
+    except ValueError:
+        parent = None
+    if parent is None:
+        raise ApiError(400, "bad_parent")
+    return parent
+
+
+def create_session(deps, files: dict[str, bytes], form: dict[str, str]):
+    """POST /api/sessions. `files` is Robyn's dict keyed by uploaded filename."""
+    if len(files) != 1:
+        raise ApiError(400, "audio_required")
+    [(filename, data)] = files.items()
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise ApiError(413, "too_large")
+    ext = audio_ext(form.get("content_type"), filename)
+    if ext is None:
+        raise ApiError(415, "unsupported_type")
+    parent = _parent(deps, form.get("parent_session_id"))
+    if parent is not None:  # try again: same topic, next attempt
+        topic_id, attempt = parent.topic_id, parent.attempt + 1
+    else:
+        topic_id, attempt = form.get("topic_id", ""), 1
+        if deps.today.topic(topic_id) is None:
+            raise ApiError(400, "bad_topic")
+
+    d = deps.clock()  # the local date
+    audio_dir = deps.config.data_dir / "audio"
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    path = None
+    try:
+        with deps.repo.transaction():
+            sid = deps.repo.create_session(
+                d, topic_id, attempt, parent.id if parent else None, ""
+            )
+            path = audio_dir / f"{d.isoformat()}_s{sid:04d}.{ext}"
+            path.write_bytes(data)
+            deps.repo.set_session_meta(sid, audio_path=str(path))
+    except BaseException:
+        if path is not None:
+            path.unlink(missing_ok=True)
+        raise
+    deps.worker.enqueue(sid)
+    return 201, {"id": sid}
+
+
+def _session_or_404(deps, session_id: int):
+    s = deps.repo.get_session(session_id)
+    if s is None:
+        raise ApiError(404, "not_found")
+    return s
+
+
+def get_session(deps, session_id: int) -> dict:
+    s = _session_or_404(deps, session_id)
+    repo = deps.repo
+    metrics = repo.metrics_by_source(s.id)
+    review = repo.get_review_json(s.id)
+    topic = deps.today.topic(s.topic_id) if deps.today is not None else None
+    return to_json(
+        {
+            "id": s.id,
+            "date": s.date,
+            "attempt": s.attempt,
+            "parent_session_id": s.parent_session_id,
+            "status": s.status,
+            "error": s.error,
+            "duration_s": s.duration_s,
+            "topic": topic,
+            "transcript": repo.get_transcript(s.id),
+            "findings": repo.get_findings(s.id),
+            "metrics": {
+                "python": metrics.get("python", {}),
+                "llm": metrics.get("llm", {}),
+            },
+            "review": json.loads(review) if review is not None else None,
+        }
+    )
+
+
+# status -> where a retry restarts it
+_RETRY_FROM = {
+    SessionStatus.COACH_PENDING: SessionStatus.ANALYSING,
+    SessionStatus.FAILED: SessionStatus.RECORDED,
+}
+
+
+def retry_session(deps, session_id: int):
+    s = _session_or_404(deps, session_id)
+    target = _RETRY_FROM.get(s.status)
+    if target is None or s.error == "no_speech":
+        raise ApiError(409, "cannot_retry")
+    deps.repo.set_status(s.id, target)
+    deps.worker.enqueue(s.id)
+    return 202, {"id": s.id, "status": target.value}
+
+
+def session_audio(deps, session_id: int) -> tuple[bytes, str]:
+    s = _session_or_404(deps, session_id)
+    path = Path(s.audio_path)
+    if not path.is_file():
+        raise ApiError(404, "not_found")
+    ext = path.suffix.lower().lstrip(".")
+    return path.read_bytes(), EXT_TYPES.get(ext, "application/octet-stream")
+
+
+def notebook(deps) -> dict:
+    return to_json(
+        {
+            "content": deps.repo.latest_notebook(),
+            "versions": [
+                {"id": vid, "session_id": sid, "created_at": at}
+                for vid, sid, at in deps.repo.notebook_versions()
+            ],
+        }
+    )
+
+
 # Debug handlers, registered only with --dev-fakes.
 
 
@@ -62,4 +234,4 @@ def upload_size(files: dict[str, bytes], form: dict[str, str]) -> dict:
 
 
 def worker_alive(worker) -> dict:
-    return {"alive": worker.is_alive()}
+    return {"alive": worker is not None and worker.is_alive()}

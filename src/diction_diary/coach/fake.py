@@ -89,11 +89,25 @@ def fake_review() -> ReviewResponse:
     )
 
 
+def _echo_ids(r: ReviewResponse, req) -> ReviewResponse:
+    analysis = getattr(req, "analysis", None)
+    ids = [f.id for f in getattr(analysis, "findings", []) if f.id is not None]
+    if not ids:
+        return r
+    verdicts = [
+        v.model_copy(update={"finding_id": fid})
+        for v, fid in zip(r.finding_verdicts, ids, strict=False)
+    ]
+    return r.model_copy(update={"finding_verdicts": verdicts})
+
+
 class FakeCoachProvider:
     """Returns (or raises) `responses` in order and records each request.
 
-    With no list it returns fake_review() on every call; an explicit list
-    raises IndexError once exhausted.
+    With no list it returns fake_review() on every call, its two verdicts
+    moved onto the request's first two finding ids (so every dev-fakes session
+    keeps them); an explicit list is returned as given and raises IndexError
+    once exhausted.
     """
 
     name = "fake"
@@ -106,7 +120,7 @@ class FakeCoachProvider:
     def review(self, req: ReviewRequest) -> ReviewResponse:
         self.calls.append(req)
         if self._responses is None:
-            return fake_review()
+            return _echo_ids(fake_review(), req)
         if not self._responses:
             raise IndexError("FakeCoachProvider has no responses left")
         nxt = self._responses.pop(0)
