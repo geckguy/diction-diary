@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -171,3 +171,18 @@ def test_dev_fakes_never_probe_claude(tmp_path, repo):
     build_app(deps)
     r = deps.login_probe.result()
     assert r.name == "claude_login" and r.ok and "dev-fakes" in r.detail
+
+
+def test_local_today_is_the_local_date_not_utc():
+    from datetime import timedelta, timezone
+
+    from diction_diary.__main__ import local_today
+
+    # 23:59 in UTC-5 is already the next day in UTC
+    late = datetime(2026, 11, 9, 23, 59, tzinfo=timezone(timedelta(hours=-5)))
+    assert late.astimezone(UTC).date() == date(2026, 11, 10)
+    assert local_today(lambda: late) == date(2026, 11, 9)
+    # 00:30 in UTC+9 is still the previous day in UTC
+    early = datetime(2026, 11, 10, 0, 30, tzinfo=timezone(timedelta(hours=9)))
+    assert local_today(lambda: early) == date(2026, 11, 10)
+    assert local_today() == datetime.now().astimezone().date()

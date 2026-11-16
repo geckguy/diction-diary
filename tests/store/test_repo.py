@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from datetime import date, datetime
 
 import pytest
@@ -205,3 +206,45 @@ def test_focus_followed_verdicts_done_sessions_until_date(repo):
     repo.set_status(c, SessionStatus.DONE)
     assert repo.focus_followed_verdicts(D9) == ["yes", "no"]
     assert repo.focus_followed_verdicts(D8) == ["yes"]
+
+
+def test_transaction_commits_all_writes_together(repo):
+    sid = _session(repo)
+    with repo.transaction():
+        repo.replace_metrics(sid, "python", {"wpm": 120.0})
+        repo.set_status(sid, SessionStatus.ANALYSING)
+        # not committed yet: a second connection sees nothing
+        other = sqlite3.connect(repo.conn.execute("PRAGMA database_list").fetchone()[2])
+        assert other.execute("SELECT COUNT(*) FROM metrics").fetchone()[0] == 0
+        other.close()
+    assert repo.get_metrics(sid) == {"wpm": 120.0}
+    assert repo.get_session(sid).status == SessionStatus.ANALYSING
+
+
+def test_transaction_rolls_back_every_write_on_error(repo):
+    sid = _session(repo)
+    with pytest.raises(RuntimeError), repo.transaction():
+        repo.replace_metrics(sid, "python", {"wpm": 120.0})
+        repo.set_status(sid, SessionStatus.DONE)
+        raise RuntimeError("boom")
+    assert repo.get_metrics(sid) == {}
+    assert repo.get_session(sid).status == SessionStatus.RECORDED
+    repo.set_status(sid, SessionStatus.FAILED, "x")  # the repo still works after
+    assert repo.get_session(sid).status == SessionStatus.FAILED
+
+
+def test_transaction_nests_and_blocks_other_threads(repo):
+    import threading
+
+    sid = _session(repo)
+    seen = []
+    with repo.transaction():
+        with repo.transaction():
+            repo.set_status(sid, SessionStatus.ANALYSING)
+        t = threading.Thread(target=lambda: seen.append(repo.get_session(sid).status))
+        t.start()
+        t.join(0.2)
+        assert seen == []  # the reader waits for the transaction
+        repo.set_status(sid, SessionStatus.DONE)
+    t.join(5)
+    assert seen == [SessionStatus.DONE]

@@ -5,6 +5,9 @@ from pathlib import Path
 
 FFMPEG = "ffmpeg"
 FFPROBE = "ffprobe"
+# A 3-minute browser recording converts in about a second; a hung ffmpeg would
+# otherwise wedge the single worker for good.
+FFMPEG_TIMEOUT_S = 120
 
 
 class AudioError(Exception):
@@ -13,7 +16,15 @@ class AudioError(Exception):
 
 def _run(cmd: list[str], what: str) -> subprocess.CompletedProcess:
     try:
-        proc = subprocess.run(cmd, check=False, capture_output=True, text=True)
+        proc = subprocess.run(
+            cmd,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=FFMPEG_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise AudioError(f"{what} timed out after {FFMPEG_TIMEOUT_S} s") from e
     except OSError as e:
         raise AudioError(f"could not run {cmd[0]}: {e}") from e
     if proc.returncode != 0:

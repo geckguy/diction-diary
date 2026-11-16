@@ -50,3 +50,20 @@ def test_probe_duration_garbage_raises(tmp_path):
     bad.write_bytes(b"not audio")
     with pytest.raises(AudioError):
         probe_duration(bad)
+
+
+def test_ffmpeg_timeout_raises_audio_error(tmp_path, monkeypatch):
+    from diction_diary.transcribe import audio
+
+    seen = {}
+
+    def hung(cmd, **kw):
+        seen.update(kw)
+        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+
+    monkeypatch.setattr(audio.subprocess, "run", hung)
+    with pytest.raises(AudioError, match="timed out"):
+        to_wav(tmp_path / "a.webm", tmp_path / "o.wav")
+    assert seen["timeout"] == audio.FFMPEG_TIMEOUT_S
+    with pytest.raises(AudioError, match="timed out"):
+        probe_duration(tmp_path / "a.webm")

@@ -3,6 +3,8 @@
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import date, datetime
 
@@ -54,12 +56,47 @@ def _gist(response_json: str) -> str:
 class Repo:
     def __init__(self, conn: sqlite3.Connection):
         self.conn = conn
-        self._lock = threading.Lock()
+        # Re-entrant so a transaction() can call the other methods; held for the
+        # whole transaction, so other threads never see or join it half done.
+        self._lock = threading.RLock()
+        self._tx_depth = 0
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Run several writes as one: all commit at the end, or none on error.
+
+        Nests (only the outermost block commits). Never hold one across slow
+        work such as transcription or the coach: every other caller waits.
+        """
+        with self._lock:
+            if self._tx_depth:
+                self._tx_depth += 1
+                try:
+                    yield
+                finally:
+                    self._tx_depth -= 1
+                return
+            self._tx_depth = 1
+            try:
+                with self.conn:
+                    yield
+            finally:
+                self._tx_depth = 0
+
+    @contextmanager
+    def _write(self) -> Iterator[None]:
+        """One write: its own commit, or part of the enclosing transaction()."""
+        with self._lock:
+            if self._tx_depth:
+                yield
+            else:
+                with self.conn:
+                    yield
 
     # Topics
 
     def log_topic(self, d: date, topic_id: str, action: str) -> None:
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 "INSERT INTO topic_log (date, topic_id, action, at) VALUES (?, ?, ?, ?)",
                 (d.isoformat(), topic_id, action, _now()),
@@ -92,7 +129,7 @@ class Repo:
         parent_session_id: int | None,
         audio_path: str,
     ) -> int:
-        with self._lock, self.conn:
+        with self._write():
             cur = self.conn.execute(
                 "INSERT INTO sessions (date, topic_id, attempt, parent_session_id, audio_path,"
                 " status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -118,7 +155,7 @@ class Repo:
     def set_status(
         self, id: int, status: SessionStatus, error: str | None = None
     ) -> None:
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 "UPDATE sessions SET status = ?, error = ? WHERE id = ?",
                 (SessionStatus(status).value, error, id),
@@ -132,7 +169,7 @@ class Repo:
             return
         # Column names come only from the _META_FIELDS whitelist checked above.
         assignments = ", ".join(f"{name} = ?" for name in fields)
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 f"UPDATE sessions SET {assignments} WHERE id = ?",
                 (*fields.values(), id),
@@ -168,7 +205,7 @@ class Repo:
 
     def save_transcript(self, session_id: int, t: Transcript) -> None:
         words_json = json.dumps([asdict(w) for w in t.words])
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 "INSERT OR REPLACE INTO transcripts (session_id, text, words_json, language)"
                 " VALUES (?, ?, ?, ?)",
@@ -191,7 +228,7 @@ class Repo:
     def replace_findings(
         self, session_id: int, source: str, findings: list[Finding]
     ) -> list[int]:
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 "DELETE FROM findings WHERE session_id = ? AND source = ?",
                 (session_id, source),
@@ -237,7 +274,7 @@ class Repo:
         ]
 
     def set_verdict(self, finding_id: int, verdict: str, note: str | None) -> None:
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 "UPDATE findings SET verdict = ?, note = ? WHERE id = ?",
                 (verdict, note, finding_id),
@@ -248,7 +285,7 @@ class Repo:
     def replace_metrics(
         self, session_id: int, source: str, metrics: dict[str, float]
     ) -> None:
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 "DELETE FROM metrics WHERE session_id = ? AND source = ?",
                 (session_id, source),
@@ -295,7 +332,7 @@ class Repo:
         focus_instruction: str,
         focus_followed: str,
     ) -> None:
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 "INSERT OR REPLACE INTO reviews (session_id, response_json, focus_next_title,"
                 " focus_next_instruction, focus_followed, created_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -365,7 +402,7 @@ class Repo:
     # Suggestions
 
     def save_suggestions(self, session_id: int, pairs: list[tuple[str, str]]) -> None:
-        with self._lock, self.conn:
+        with self._write():
             self.conn.executemany(
                 "INSERT INTO suggestions (session_id, original, suggested) VALUES (?, ?, ?)",
                 [(session_id, original, suggested) for original, suggested in pairs],
@@ -381,7 +418,7 @@ class Repo:
         return [(r[0], r[1]) for r in rows]
 
     def record_adoption(self, suggestion_id: int, session_id: int) -> None:
-        with self._lock, self.conn:
+        with self._write():
             self.conn.execute(
                 "UPDATE suggestions SET adopted_count = adopted_count + 1,"
                 " first_adopted_session_id = COALESCE(first_adopted_session_id, ?)"
@@ -392,7 +429,7 @@ class Repo:
     # Notebook
 
     def save_notebook_version(self, session_id: int | None, content: str) -> int:
-        with self._lock, self.conn:
+        with self._write():
             cur = self.conn.execute(
                 "INSERT INTO notebook_versions (session_id, content, created_at) VALUES (?, ?, ?)",
                 (session_id, content, _now()),

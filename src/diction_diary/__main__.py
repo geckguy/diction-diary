@@ -4,7 +4,8 @@ import argparse
 import sqlite3
 import sys
 import threading
-from datetime import datetime
+from collections.abc import Callable
+from datetime import date, datetime
 from pathlib import Path
 
 from diction_diary.config import ConfigError, load_config
@@ -34,6 +35,15 @@ def config_path(arg: Path | None) -> Path | None:
     if arg is not None:
         return arg
     return DEFAULT_CONFIG if DEFAULT_CONFIG.is_file() else None
+
+
+def local_today(now: Callable[[], datetime] | None = None) -> date:
+    """Today's local date: the date of the local wall clock, never the UTC date.
+
+    `now` returns a timezone-aware datetime (tests pass one in a chosen zone).
+    """
+    current = now() if now is not None else datetime.now().astimezone()
+    return current.date()
 
 
 def _fail(message: str) -> None:
@@ -92,16 +102,13 @@ def main(argv: list[str] | None = None) -> None:
             _fail(str(e))
     repo = Repo(conn)
 
-    def clock():
-        return datetime.now().astimezone().date()  # the local date, never UTC
-
     deps = AppDeps(
         config=config,
         repo=repo,
-        clock=clock,
+        clock=local_today,
         transcriber_status=transcriber.status,
         dev_fakes=args.dev_fakes,
-        today=TodayService(repo, load_bank(), clock),
+        today=TodayService(repo, load_bank(), local_today),
     )
     app = build_app(deps)
     if app.is_port_in_use(config.port):
