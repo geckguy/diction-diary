@@ -127,3 +127,47 @@ def test_cli_reads_config_toml_from_cwd(tmp_path, monkeypatch, capsys):
         main(["serve"])
     assert e.value.code != 0
     assert "config.toml" in capsys.readouterr().err
+
+
+def test_request_guard_checks_host_and_origin():
+    from diction_diary.api.handlers import request_guard
+
+    ok_hosts = ("127.0.0.1:8765", "localhost:8765")
+    for host in ok_hosts:
+        assert request_guard("GET", host, None, 8765) is None
+        assert request_guard("POST", host, None, 8765) is None
+        assert request_guard("POST", host, f"http://{host}", 8765) is None
+    for host in (None, "", "evil.com", "evil.com:8765", "127.0.0.1:9999", "127.0.0.1"):
+        assert request_guard("GET", host, None, 8765) == "bad_host"
+    for origin in ("http://evil.com", "https://127.0.0.1:8765", "null"):
+        assert request_guard("POST", "127.0.0.1:8765", origin, 8765) == "bad_origin"
+        # reads are only Host-checked
+        assert request_guard("GET", "127.0.0.1:8765", origin, 8765) is None
+        assert request_guard("HEAD", "127.0.0.1:8765", origin, 8765) is None
+
+
+def test_build_app_uses_one_startup_handler_for_worker_and_probe(tmp_path, repo):
+    started = []
+
+    class Probe:
+        def start(self):
+            started.append("probe")
+
+        def result(self):
+            raise AssertionError
+
+    deps = _deps(tmp_path, repo)
+    deps.login_probe = Probe()
+    app = build_app(deps)
+    from robyn.events import Events
+
+    [handler] = [app.event_handlers[Events.STARTUP]]
+    handler.handler()
+    assert started == ["probe"]
+
+
+def test_dev_fakes_never_probe_claude(tmp_path, repo):
+    deps = _deps(tmp_path, repo, dev_fakes=True)
+    build_app(deps)
+    r = deps.login_probe.result()
+    assert r.name == "claude_login" and r.ok and "dev-fakes" in r.detail

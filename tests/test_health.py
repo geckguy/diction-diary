@@ -1,9 +1,10 @@
 import json
 import subprocess
+import threading
 from subprocess import CompletedProcess
 
 from diction_diary.config import Config
-from diction_diary.health import check_health
+from diction_diary.health import HealthCheck, LoginProbe, check_health
 from diction_diary.models import ModelStatus
 
 READY = ModelStatus("ready")
@@ -149,3 +150,122 @@ def test_data_dir_not_writable(tmp_path):
     r = check_health(c, lambda: READY, which=all_found)
     d = by_name(r, "data_dir")
     assert not d.ok and d.fix and r.ok is False
+
+
+# -- the cached login probe ----------------------------------------------------
+
+OK_REPLY = json.dumps({"result": "OK"})
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+def gated_run(gate, calls):
+    def run(cmd, **k):
+        calls.append(cmd)
+        assert gate.wait(5)
+        return CompletedProcess(cmd, 0, stdout=OK_REPLY, stderr="")
+
+    return run
+
+
+def sync_spawn(threads):
+    def spawn(fn):
+        t = threading.Thread(target=fn, daemon=True)
+        threads.append(t)
+        t.start()
+
+    return spawn
+
+
+def test_login_probe_reports_checking_until_the_first_probe_finishes():
+    gate, calls, threads = threading.Event(), [], []
+    probe = LoginProbe(
+        which=all_found, run=gated_run(gate, calls), spawn=sync_spawn(threads)
+    )
+    probe.start()
+    first = probe.result()  # returns at once, the probe is still running
+    assert first.name == "claude_login" and not first.ok
+    assert "checking" in first.detail and "in progress" in first.fix
+    gate.set()
+    threads[0].join(5)
+    done = probe.result()
+    assert done.ok and done.detail == "logged in"
+    assert len(calls) == 1 and calls[0][:2] == ["claude", "-p"]
+
+
+def test_login_probe_refreshes_once_when_stale_and_returns_cached_value():
+    gate, calls, threads = threading.Event(), [], []
+    clock = Clock()
+    probe = LoginProbe(
+        which=all_found,
+        run=gated_run(gate, calls),
+        clock=clock,
+        spawn=sync_spawn(threads),
+    )
+    gate.set()
+    probe.start()
+    threads[0].join(5)
+    clock.now = 59
+    assert probe.result().ok and len(threads) == 1  # fresh: no refresh
+    gate.clear()
+    clock.now = 61
+    assert probe.result().ok  # stale: cached value returned immediately
+    assert probe.result().ok  # a second stale read starts no second probe
+    assert len(threads) == 2
+    gate.set()
+    threads[1].join(5)
+    assert len(calls) == 2
+
+
+def test_login_probe_without_claude_never_runs_the_probe():
+    threads = []
+    probe = LoginProbe(
+        which=lambda n: None, run=must_not_run, spawn=sync_spawn(threads)
+    )
+    probe.start()
+    threads[0].join(5)
+    r = probe.result()
+    assert not r.ok and r.detail == "claude is not installed"
+
+
+def test_login_probe_survives_an_unexpected_error():
+    def boom(cmd, **k):
+        raise RuntimeError("unexpected")
+
+    threads = []
+    probe = LoginProbe(which=all_found, run=boom, spawn=sync_spawn(threads))
+    probe.start()
+    threads[0].join(5)
+    r = probe.result()
+    assert not r.ok and r.fix
+    probe.start()  # the in-flight flag was cleared
+    assert len(threads) == 2
+
+
+def test_check_health_deep_uses_the_cache_and_never_runs_inline(tmp_path):
+    class Cached:
+        def result(self):
+            return HealthCheck("claude_login", True, "logged in", None)
+
+    r = check_health(
+        cfg(tmp_path),
+        lambda: READY,
+        which=all_found,
+        run=must_not_run,
+        deep=True,
+        login=Cached(),
+    )
+    assert [c.name for c in r.checks] == [
+        "ffmpeg",
+        "claude_installed",
+        "claude_login",
+        "transcriber_model",
+        "data_dir",
+    ]
+    assert r.ok

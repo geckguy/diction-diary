@@ -13,6 +13,18 @@ def _json(status: int, body) -> Response:
 
 
 def register(app: Robyn, deps, worker) -> None:
+    @app.before_request()
+    def guard(request: Request):
+        error = handlers.request_guard(
+            request.method,
+            request.headers.get("host"),
+            request.headers.get("origin"),
+            deps.config.port,
+        )
+        if error is not None:
+            return _json(403, {"error": error})
+        return request
+
     @app.get("/api/health")
     def health(request: Request):
         return handlers.health(deps, deep=request.query_params.get("deep", None) == "1")

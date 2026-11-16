@@ -11,6 +11,7 @@ from robyn.argument_parser import Config as RobynConfig
 
 from diction_diary.api import routes
 from diction_diary.config import Config
+from diction_diary.health import LoginProbe, SkippedLoginProbe
 from diction_diary.models import ModelStatus
 from diction_diary.store.repo import Repo
 from diction_diary.topics.today import TodayService
@@ -26,6 +27,7 @@ class AppDeps:
     )
     dev_fakes: bool = False
     today: TodayService | None = None
+    login_probe: LoginProbe | SkippedLoginProbe | None = None
 
 
 class PlaceholderWorker:
@@ -63,7 +65,16 @@ def _robyn_config() -> RobynConfig:
 
 def build_app(deps: AppDeps) -> Robyn:
     app = Robyn(__file__, config=_robyn_config())
+    if deps.login_probe is None:
+        deps.login_probe = SkippedLoginProbe() if deps.dev_fakes else LoginProbe()
     worker = PlaceholderWorker()
-    app.startup_handler(worker.start)
+    probe = deps.login_probe
+
+    def on_startup() -> None:
+        # Robyn keeps one startup handler per event, so everything starts here.
+        worker.start()
+        probe.start()
+
+    app.startup_handler(on_startup)
     routes.register(app, deps, worker)
     return app

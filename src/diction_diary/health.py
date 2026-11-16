@@ -1,9 +1,17 @@
-"""Dependency checks behind /api/health. Pure, given `which` and `run`."""
+"""Dependency checks behind /api/health. Pure, given `which` and `run`.
+
+The `claude -p` login probe can take up to 30 s, and Robyn serialises sync
+handlers, so the server never runs it inside a request: `LoginProbe` runs it in
+a background thread and the handler reads the cached result.
+"""
 
 import json
+import logging
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -20,6 +28,9 @@ LOGIN_PROBE = [
     "json",
 ]
 LOGIN_TIMEOUT_S = 30
+LOGIN_MAX_AGE_S = 60
+
+log = logging.getLogger(__name__)
 
 FFMPEG_FIX = "Install ffmpeg: `brew install ffmpeg`, then restart Diction Diary."
 CLAUDE_INSTALL_FIX = (
@@ -27,6 +38,11 @@ CLAUDE_INSTALL_FIX = (
     "and make sure `claude` is on your PATH."
 )
 CLAUDE_LOGIN_FIX = "Run `claude` once in a terminal to log in, then re-check."
+CLAUDE_CHECKING_DETAIL = "checking whether claude is logged in"
+CLAUDE_CHECKING_FIX = (
+    f"The Claude login check is in progress (it can take up to {LOGIN_TIMEOUT_S} s). "
+    "Re-check in a moment."
+)
 MODEL_FIX = {
     "missing": "The transcription model is not available yet. It downloads on first start.",
     "downloading": "Wait for the transcription model to finish downloading.",
@@ -78,6 +94,85 @@ def _claude_login(installed: bool, run) -> HealthCheck:
     return HealthCheck("claude_login", True, "logged in", None)
 
 
+def _spawn_daemon(fn: Callable[[], None]) -> None:
+    threading.Thread(target=fn, name="claude-login-probe", daemon=True).start()
+
+
+class LoginProbe:
+    """Runs the login probe in the background and caches its result.
+
+    `start()` begins a probe unless one is already in flight. `result()` never
+    blocks: it returns the cached check, or a "checking" one before the first
+    probe finishes, and starts one background refresh when the cache is older
+    than `max_age_s`.
+    """
+
+    def __init__(
+        self,
+        *,
+        which=shutil.which,
+        run=subprocess.run,
+        clock: Callable[[], float] = time.monotonic,
+        max_age_s: float = LOGIN_MAX_AGE_S,
+        spawn: Callable[[Callable[[], None]], None] = _spawn_daemon,
+    ) -> None:
+        self._which = which
+        self._run = run
+        self._clock = clock
+        self._max_age_s = max_age_s
+        self._spawn = spawn
+        self._lock = threading.Lock()
+        self._result: HealthCheck | None = None
+        self._at = 0.0
+        self._in_flight = False
+
+    def start(self) -> None:
+        with self._lock:
+            if self._in_flight:
+                return
+            self._in_flight = True
+        try:
+            self._spawn(self._probe)
+        except Exception:
+            with self._lock:
+                self._in_flight = False
+            raise
+
+    def result(self) -> HealthCheck:
+        with self._lock:
+            current, at = self._result, self._at
+        if current is None:
+            self.start()  # a no-op while the startup probe is still running
+            return HealthCheck(
+                "claude_login", False, CLAUDE_CHECKING_DETAIL, CLAUDE_CHECKING_FIX
+            )
+        if self._clock() - at > self._max_age_s:
+            self.start()
+        return current
+
+    def _probe(self) -> None:
+        try:
+            check = _claude_login(self._which("claude") is not None, self._run)
+        except Exception as e:  # never leave the cache stuck on "checking"
+            log.exception("claude login probe failed")
+            check = HealthCheck(
+                "claude_login", False, f"login check failed: {e}", CLAUDE_LOGIN_FIX
+            )
+        with self._lock:
+            self._result, self._at = check, self._clock()
+            self._in_flight = False
+
+
+class SkippedLoginProbe:
+    """For --dev-fakes: the fake coach needs no login, so claude is never run."""
+
+    def start(self) -> None:
+        return None
+
+    def result(self) -> HealthCheck:
+        return HealthCheck("claude_login", True, "not checked (--dev-fakes)", None)
+
+
 def _transcriber(status: ModelStatus) -> HealthCheck:
     detail = status.state
     if status.state == "downloading" and status.progress is not None:
@@ -112,13 +207,19 @@ def check_health(
     which=shutil.which,
     run=subprocess.run,
     deep: bool = False,
+    login=None,
 ) -> HealthReport:
+    """With `deep`, `login` (a `LoginProbe`) supplies the cached login check;
+    without one the probe runs inline through `run` (unit tests only)."""
     checks = [
         _tool("ffmpeg", "ffmpeg", which, FFMPEG_FIX),
         _tool("claude", "claude_installed", which, CLAUDE_INSTALL_FIX),
     ]
     if deep:
-        checks.append(_claude_login(checks[1].ok, run))
+        if login is not None:
+            checks.append(login.result())
+        else:
+            checks.append(_claude_login(checks[1].ok, run))
     checks.append(_transcriber(transcriber_status()))
     checks.append(_data_dir(config))
     return HealthReport(all(c.ok for c in checks), checks)
