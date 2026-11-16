@@ -10,18 +10,30 @@ from pathlib import Path
 from diction_diary.config import ConfigError, load_config
 
 DB_NAME = "diction.db"
+DEFAULT_CONFIG = Path("config.toml")
 
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="diction-diary")
     p.add_argument("command", nargs="?", default="serve", choices=["serve"])
-    p.add_argument("--config", type=Path, help="path to a config.toml")
+    p.add_argument(
+        "--config",
+        type=Path,
+        help="path to a config.toml (default: ./config.toml if it exists)",
+    )
     p.add_argument(
         "--dev-fakes",
         action="store_true",
         help="use fake transcriber and coach, and expose /api/_debug routes",
     )
     return p
+
+
+def config_path(arg: Path | None) -> Path | None:
+    """`--config` if given, else ./config.toml if it exists, else None (defaults)."""
+    if arg is not None:
+        return arg
+    return DEFAULT_CONFIG if DEFAULT_CONFIG.is_file() else None
 
 
 def _fail(message: str) -> None:
@@ -61,7 +73,7 @@ def main(argv: list[str] | None = None) -> None:
     from diction_diary.transcribe import FakeTranscriber, make_transcriber
 
     try:
-        config = load_config(args.config)
+        config = load_config(config_path(args.config))
     except ConfigError as e:
         _fail(str(e))
     try:

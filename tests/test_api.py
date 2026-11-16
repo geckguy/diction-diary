@@ -101,3 +101,29 @@ def test_today_routes_registered_with_service(tmp_path, repo):
     deps = _deps(tmp_path, repo, today=svc)
     routes = {r.route for r in build_app(deps).router.get_routes()}
     assert {"/api/today", "/api/today/skip"} <= routes
+
+
+def test_config_path_defaults_to_config_toml_in_cwd(tmp_path, monkeypatch):
+    from diction_diary.__main__ import config_path
+
+    monkeypatch.chdir(tmp_path)
+    assert config_path(None) is None  # no ./config.toml: use the defaults
+    (tmp_path / "config.toml").write_text("port = 9001\n")
+    assert config_path(None) == Path("config.toml")
+    explicit = tmp_path / "other.toml"
+    assert config_path(explicit) == explicit  # --config always wins
+
+
+def test_cli_reads_config_toml_from_cwd(tmp_path, monkeypatch, capsys):
+    import diction_diary.app
+
+    def never(*a, **k):
+        raise AssertionError("./config.toml was ignored; the server must not start")
+
+    monkeypatch.setattr(diction_diary.app, "build_app", never)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.toml").write_text("port = = 1\n")
+    with pytest.raises(SystemExit) as e:
+        main(["serve"])
+    assert e.value.code != 0
+    assert "config.toml" in capsys.readouterr().err
