@@ -5,7 +5,12 @@ from datetime import date, timedelta
 from statistics import fmean
 
 from diction_diary.analysis.lexicon import phrase
-from diction_diary.models import SessionStatus, TrendDigest, WeekStats
+from diction_diary.models import (
+    RUBRIC_DIMENSIONS,
+    SessionStatus,
+    TrendDigest,
+    WeekStats,
+)
 from diction_diary.store.repo import Repo
 
 DIGEST_METRICS = (
@@ -15,13 +20,7 @@ DIGEST_METRICS = (
     "hedges_per_min",
     "mtld",
     "longest_pause_s",
-    "rubric_clarity",
-    "rubric_structure",
-    "rubric_concision",
-    "rubric_vocabulary",
-    "rubric_confidence",
-    "rubric_fluency",
-)
+) + tuple(f"rubric_{d}" for d in RUBRIC_DIMENSIONS)
 MAX_WEEKS = 8
 _FOLLOW_SCORE = {"yes": 1.0, "partly": 0.5, "no": 0.0}
 

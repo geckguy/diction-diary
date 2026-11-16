@@ -30,6 +30,8 @@ packages = ["src/diction_diary"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Helper modules the tests import by bare name (words, synthetic).
+pythonpath = ["tests/analysis", "tests/topics"]
 addopts = "-m 'not live'"
 markers = [
     "live: tests that need real external services or models (deselected by default)",

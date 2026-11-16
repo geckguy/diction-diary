@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from diction_diary.coach.base import CoachError
 from diction_diary.coach.fake import FakeCoachProvider, fake_review
 from diction_diary.coach.schema import ReviewResponse, Rubric, review_json_schema
+from diction_diary.models import RUBRIC_DIMENSIONS
 from diction_diary.transcribe.fake import fake_transcript
 
 rest = {"structure": 3, "concision": 3, "vocabulary": 3, "confidence": 3, "fluency": 3}
@@ -122,3 +123,13 @@ def test_coach_error_kind_validated():
         assert CoachError(k, "detail").kind == k
     with pytest.raises(ValueError):
         CoachError("weird")
+
+
+def test_rubric_dimensions_match_the_schema():
+    from diction_diary.memory.digest import DIGEST_METRICS
+    from diction_diary.topics.today import RUBRIC_METRICS
+
+    assert tuple(Rubric.model_fields) == RUBRIC_DIMENSIONS
+    rubric_metrics = {f"rubric_{d}" for d in RUBRIC_DIMENSIONS}
+    assert RUBRIC_METRICS == rubric_metrics
+    assert rubric_metrics <= set(DIGEST_METRICS)

@@ -5,6 +5,17 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Literal
 
+# The coach's rubric, in schema order. coach/schema.Rubric defines the same
+# fields (a test pins this), and the stored metrics are `rubric_<dimension>`.
+RUBRIC_DIMENSIONS = (
+    "clarity",
+    "structure",
+    "concision",
+    "vocabulary",
+    "confidence",
+    "fluency",
+)
+
 
 class SessionStatus(StrEnum):
     RECORDED = "recorded"
@@ -95,8 +106,11 @@ class Focus:
 
 @dataclass
 class ModelStatus:
-    state: Literal["missing", "downloading", "loading", "ready", "error"]
+    """`checking` until the loader has looked in the cache; `error` keeps why."""
+
+    state: Literal["checking", "missing", "downloading", "loading", "ready", "error"]
     progress: float | None = None
+    error: str | None = None
 
 
 @dataclass

@@ -65,7 +65,7 @@ class Stub(CrisperTurboTranscriber):
 
 def test_cached_weights_skip_downloading():
     t = Stub(cached=True)
-    assert t.status().state == "missing" and not t.is_ready()
+    assert t.status().state == "checking" and not t.is_ready()
     t.ensure_model()
     assert t.seen == ["loading", "loading"]
     assert t.status().state == "ready" and t.is_ready()
@@ -101,6 +101,7 @@ def test_load_failure_moves_to_error_and_keeps_the_reason():
         t.ensure_model()
     assert t.status().state == "error" and not t.is_ready()
     assert "out of memory" in t.error
+    assert "out of memory" in t.status().error
     with pytest.raises(TranscriberError, match="out of memory"):
         t.transcribe(FIXTURE)
     assert t.loads == 1  # transcribe never starts a load of its own

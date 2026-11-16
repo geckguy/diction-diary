@@ -47,7 +47,7 @@ def test_make_transcriber_picks_crisper_turbo_without_loading():
     t = make_transcriber(Config())
     assert t.name == "crisper_turbo"
     assert not t.is_ready()
-    assert t.status().state == "missing"  # nothing is touched until ensure_model
+    assert t.status().state == "checking"  # nothing is touched until ensure_model
     assert "torch" not in sys.modules
 
 

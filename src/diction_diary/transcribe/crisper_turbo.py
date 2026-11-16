@@ -166,7 +166,9 @@ class CrisperTurboTranscriber:
         # the model loads waits here, and the model is never used concurrently.
         self._lock = threading.Lock()
         # Replaced, never mutated, so status() can read it without the lock.
-        self._status = ModelStatus("missing")
+        # "checking" until ensure_model has looked in the cache, so health never
+        # says "downloads on first start" for a model that is already cached.
+        self._status = ModelStatus("checking")
         self._model = None
         self._device: str | None = None
         self.error: str | None = None
@@ -177,13 +179,15 @@ class CrisperTurboTranscriber:
 
     def status(self) -> ModelStatus:
         s = self._status
-        return ModelStatus(s.state, s.progress)
+        return ModelStatus(s.state, s.progress, s.error)
 
     def is_ready(self) -> bool:
         return self._status.state == "ready"
 
-    def _set(self, state, progress: float | None = None) -> None:
-        self._status = ModelStatus(state, progress)
+    def _set(
+        self, state, progress: float | None = None, error: str | None = None
+    ) -> None:
+        self._status = ModelStatus(state, progress, error)
 
     # -- lifecycle ------------------------------------------------------------
 
@@ -219,7 +223,7 @@ class CrisperTurboTranscriber:
                 self.timings["warm_up_s"] = time.perf_counter() - t0
             except Exception as e:
                 self.error = f"{type(e).__name__}: {e}"
-                self._set("error")
+                self._set("error", error=self.error)
                 log.error("transcription model failed to load: %s", self.error)
                 raise TranscriberError(
                     f"transcription model failed to load: {self.error}"

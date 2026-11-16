@@ -9,22 +9,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from diction_diary.models import Focus, Session
+from diction_diary.models import RUBRIC_DIMENSIONS, Focus, Session
 from diction_diary.store.repo import Repo
 from diction_diary.topics.bank import Topic
 from diction_diary.topics.picker import FormatScore, pick_topic
 
-RUBRIC_METRICS = frozenset(
-    f"rubric_{d}"
-    for d in (
-        "clarity",
-        "structure",
-        "concision",
-        "vocabulary",
-        "confidence",
-        "fluency",
-    )
-)
+RUBRIC_METRICS = frozenset(f"rubric_{d}" for d in RUBRIC_DIMENSIONS)
 
 
 @dataclass(frozen=True)
@@ -89,8 +79,9 @@ class TodayService:
         self.bank = bank
         self.clock = clock
         self._by_id = {t.id: t for t in bank}
-        # Picking reads the log and then writes to it; Robyn runs sync handlers on
-        # a thread pool, so two first requests of the day must not interleave.
+        # Picking reads the log and then writes to it. Robyn runs sync handlers one
+        # at a time with one worker; the lock guards against the background worker
+        # and a future switch to more workers.
         self._lock = threading.Lock()
 
     def topic(self, id: str) -> Topic | None:

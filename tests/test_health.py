@@ -269,3 +269,15 @@ def test_check_health_deep_uses_the_cache_and_never_runs_inline(tmp_path):
         "data_dir",
     ]
     assert r.ok
+
+
+def test_transcriber_checking_and_error_reason(tmp_path):
+    def check(status):
+        r = check_health(cfg(tmp_path), lambda: status, which=all_found)
+        return by_name(r, "transcriber_model")
+
+    c = check(ModelStatus("checking"))
+    assert not c.ok and c.detail == "checking" and "downloads" not in c.fix
+    e = check(ModelStatus("error", error="RuntimeError: MPS out of memory"))
+    assert not e.ok and "MPS out of memory" in e.detail and e.fix
+    assert check(ModelStatus("error")).detail == "error"

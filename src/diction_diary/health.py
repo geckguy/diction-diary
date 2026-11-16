@@ -44,6 +44,7 @@ CLAUDE_CHECKING_FIX = (
     "Re-check in a moment."
 )
 MODEL_FIX = {
+    "checking": "Checking for the transcription model. This takes a moment.",
     "missing": "The transcription model is not available yet. It downloads on first start.",
     "downloading": "Wait for the transcription model to finish downloading.",
     "error": "The transcription model failed to load. Check the server log, then restart.",
@@ -177,6 +178,8 @@ def _transcriber(status: ModelStatus) -> HealthCheck:
     detail = status.state
     if status.state == "downloading" and status.progress is not None:
         detail = f"downloading {round(status.progress * 100)}%"
+    elif status.state == "error" and status.error:
+        detail = f"error: {status.error}"
     ok = status.state in ("ready", "loading")
     return HealthCheck(
         "transcriber_model", ok, detail, None if ok else MODEL_FIX[status.state]

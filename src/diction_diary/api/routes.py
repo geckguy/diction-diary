@@ -64,7 +64,7 @@ def register(app: Robyn, deps, worker) -> None:
             return Response(
                 404,
                 {"Content-Type": "text/plain"},
-                f"Web UI not built: {file} is missing. Run `npm run build` in web/.",
+                f"Web UI not built: {file} is missing. Run `pnpm build` in web/.",
             )
         kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         return Response(200, {"Content-Type": kind}, file.read_bytes())
