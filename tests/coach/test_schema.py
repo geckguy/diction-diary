@@ -145,3 +145,15 @@ def test_fake_provider_default_echoes_request_finding_ids():
     r = FakeCoachProvider().review(req)
     assert [v.finding_id for v in r.finding_verdicts] == [41, 42]
     assert [v.verdict for v in r.finding_verdicts] == ["confirmed", "rejected"]
+
+
+def test_fake_provider_notebook_uses_the_request_date():
+    from datetime import date
+    from types import SimpleNamespace
+
+    req = SimpleNamespace(
+        session_date=date(2026, 11, 16), analysis=SimpleNamespace(findings=[])
+    )
+    nb = FakeCoachProvider().review(req).notebook
+    assert "(first seen 2026-11-16)" in nb and "today" not in nb
+    assert nb == fake_review(date(2026, 11, 16)).notebook

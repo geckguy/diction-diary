@@ -30,9 +30,11 @@ def cfg(tmp_path):
 
 
 def test_process_prints_review_and_stage_times(clip, cfg, tmp_path, capsys):
+    from diction_diary.__main__ import local_today
+
     main(["process", str(clip), "--config", str(cfg), "--dev-fakes"])
     out = capsys.readouterr().out
-    r = fake_review()
+    r = fake_review(local_today())
     assert ": done" in out
     assert r.gist in out
     assert all(i.title in out for i in r.issues)

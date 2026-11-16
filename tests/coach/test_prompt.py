@@ -64,6 +64,8 @@ def req_with(
     previous_attempt=None,
     transcript=None,
     topic: Topic = TOPIC,
+    session_date: date = date(2026, 11, 9),
+    attempt: int = 1,
 ) -> ReviewRequest:
     t = transcript or fake_transcript()
     if gap_after_word_2 is not None:
@@ -73,6 +75,8 @@ def req_with(
         for fid, kind, term in (findings or [])
     ]
     return ReviewRequest(
+        session_date=session_date,
+        attempt=attempt,
         topic=topic,
         transcript=t,
         analysis=AnalysisResult(
@@ -217,3 +221,18 @@ def test_prompt_retry_includes_previous():
     assert fake_review().issues[0].quote in prev
     assert "Habits (first seen)" not in prev  # no notebook dump
     assert "## PREVIOUS ATTEMPT" not in render_prompt(req_with())
+
+
+def test_session_date_and_attempt_head_this_session():
+    p = render_prompt(req_with(session_date=date(2026, 11, 16), attempt=2))
+    body = p.split("\n# This session\n", 1)[1]
+    assert body.startswith("Date: 2026-11-16 | attempt: 2\n\n## Topic\n")
+    assert p.count("Date: 2026-11-16") == 1
+
+
+def test_template_says_to_use_the_session_date_for_first_seen():
+    p = render_prompt(req_with())
+    assert (
+        "- **Date:** the date at the top of *This session* is today's date; "
+        "use it as the first-seen date for any habit new to the notebook." in p
+    )

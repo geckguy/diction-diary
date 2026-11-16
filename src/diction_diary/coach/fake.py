@@ -1,6 +1,7 @@
 """A canned coach for --dev-fakes and tests; spans fit fake_transcript()."""
 
 import copy
+from datetime import date
 
 from diction_diary.coach.base import CoachError, ReviewRequest
 from diction_diary.coach.schema import (
@@ -15,7 +16,7 @@ from diction_diary.coach.schema import (
 )
 
 _NOTEBOOK = """## Habits (first seen)
-- Opens with "um, so" before the first idea (first seen today).
+- Opens with "um, so" before the first idea (first seen {first_seen}).
 - Restarts mid-sentence: "I I think th- the thing".
 
 ## Wins
@@ -29,7 +30,12 @@ _NOTEBOOK = """## Habits (first seen)
 """
 
 
-def fake_review() -> ReviewResponse:
+# The first-seen date fake_review() writes when no session date is given.
+SAMPLE_DATE = date(2026, 11, 9)
+
+
+def fake_review(first_seen: date = SAMPLE_DATE) -> ReviewResponse:
+    """A canned review; its notebook dates its new habit `first_seen`."""
     return ReviewResponse(
         finding_verdicts=[
             FindingVerdict(finding_id=1, verdict="confirmed", note=None),
@@ -85,7 +91,7 @@ def fake_review() -> ReviewResponse:
         rubric=Rubric(
             clarity=4, structure=3, concision=3, vocabulary=3, confidence=3, fluency=2
         ),
-        notebook=_NOTEBOOK,
+        notebook=_NOTEBOOK.format(first_seen=first_seen.isoformat()),
     )
 
 
@@ -104,9 +110,10 @@ def _echo_ids(r: ReviewResponse, req) -> ReviewResponse:
 class FakeCoachProvider:
     """Returns (or raises) `responses` in order and records each request.
 
-    With no list it returns fake_review() on every call, its two verdicts
-    moved onto the request's first two finding ids (so every dev-fakes session
-    keeps them); an explicit list is returned as given and raises IndexError
+    With no list it returns fake_review(req.session_date) on every call: its
+    notebook dated by the request, and its two verdicts moved onto the
+    request's first two finding ids (so every dev-fakes session keeps them).
+    An explicit list is returned as given and raises IndexError
     once exhausted.
     """
 
@@ -120,7 +127,9 @@ class FakeCoachProvider:
     def review(self, req: ReviewRequest) -> ReviewResponse:
         self.calls.append(req)
         if self._responses is None:
-            return _echo_ids(fake_review(), req)
+            # the request's date, as a real coach dates a habit it first sees
+            first_seen = getattr(req, "session_date", None) or SAMPLE_DATE
+            return _echo_ids(fake_review(first_seen), req)
         if not self._responses:
             raise IndexError("FakeCoachProvider has no responses left")
         nxt = self._responses.pop(0)

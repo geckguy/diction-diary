@@ -6,6 +6,7 @@ Be specific and kind. Every point must rest on what this user actually said toda
 
 # How to read the session
 
+- **Date:** the date at the top of *This session* is today's date; use it as the first-seen date for any habit new to the notebook.
 - **Transcript:** every token carries its index, e.g. `[0][UM] [1]So [2]I`. Spans (`start_idx`, `end_idx`) are these indices; `end_idx` is inclusive. Pause markers such as `[⏸1.8s]` are silences over 1 s between spoken words; they have no index.
 - `[UM]` and `[UH]` are fillers. Other bracketed tokens (`[breath]`, `[laughter]`) are non-speech, not words. A trailing hyphen (`th-`) is a cut-off word.
 - **Python findings** are an automated first pass — rule-based heuristics; expect false positives and misses; use as evidence, not as truth. Each has an id: `#<id> <kind> "<term>" [start–end] (<confidence>)`. "candidate" fillers (like, so, right…) are often used legitimately — check the context.

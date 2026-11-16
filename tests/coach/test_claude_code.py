@@ -1,6 +1,7 @@
 import json
 import subprocess
 import tempfile
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +15,8 @@ from diction_diary.topics.bank import Topic
 from diction_diary.transcribe.fake import fake_transcript
 
 REQ = ReviewRequest(
+    session_date=date(2026, 11, 9),
+    attempt=1,
     topic=Topic(
         id="t1",
         prompt="Describe a trip you remember.",

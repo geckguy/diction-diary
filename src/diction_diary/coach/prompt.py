@@ -155,7 +155,10 @@ def render_request(req: ReviewRequest) -> str:
     sections.append(_section("Yesterday's focus", focus))
     if req.previous_attempt is not None:
         sections.append(_section("PREVIOUS ATTEMPT", _previous(req.previous_attempt)))
-    return "\n\n".join(["# This session", *sections])
+    header = (
+        f"# This session\nDate: {req.session_date.isoformat()} | attempt: {req.attempt}"
+    )
+    return "\n\n".join([header, *sections])
 
 
 def render_prompt(req: ReviewRequest) -> str:

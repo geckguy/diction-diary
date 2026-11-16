@@ -205,6 +205,8 @@ class Pipeline:
         if topic is None:
             raise LookupError(f"topic {s.topic_id!r} is not in the bank")
         return ReviewRequest(
+            session_date=s.date,
+            attempt=s.attempt,
             topic=topic,
             transcript=transcript,
             analysis=result,

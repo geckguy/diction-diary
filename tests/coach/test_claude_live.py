@@ -1,5 +1,7 @@
 """Opt-in: one real `claude -p` review. Run with `uv run pytest -m live tests/coach`."""
 
+from datetime import date
+
 import pytest
 
 from diction_diary.coach.base import ReviewRequest
@@ -9,6 +11,8 @@ from diction_diary.topics.bank import Topic
 from diction_diary.transcribe.fake import fake_transcript
 
 SMALL_REAL_REQ = ReviewRequest(
+    session_date=date(2026, 11, 9),
+    attempt=1,
     topic=Topic(
         id="t1",
         prompt="Describe a trip you remember.",

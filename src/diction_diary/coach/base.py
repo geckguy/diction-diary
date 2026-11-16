@@ -1,6 +1,7 @@
 """The coach interface: the request it reviews, its errors and the protocol."""
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Literal, Protocol, get_args
 
 from diction_diary.coach.schema import ReviewResponse
@@ -16,9 +17,12 @@ class ReviewRequest:
 
     analysis.findings carry repo ids. Each `recent` entry is a dict as returned
     by Repo.recent_review_summaries: date, topic_id, gist, focus_title,
-    focus_followed (newest first).
+    focus_followed (newest first). session_date is the session's local date,
+    which the coach uses as the first-seen date of new notebook habits.
     """
 
+    session_date: date
+    attempt: int
     topic: Topic
     transcript: Transcript
     analysis: AnalysisResult

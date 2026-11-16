@@ -303,3 +303,15 @@ def test_ensure_model_failure_fails_as_transcription(make_pipe, repo, sid, coach
     s = repo.get_session(sid)
     assert (s.status, s.error) == (S.FAILED, "transcription")
     assert coach.calls == [] and repo.get_transcript(sid) is None
+
+
+def test_request_carries_session_date_and_attempt(pipe, make_session, repo, coach):
+    first = make_session(d=date(2026, 11, 8))
+    pipe.process(first)
+    second = make_session(attempt=2, parent=first, d=date(2026, 11, 9))
+    pipe.process(second)
+    assert [(r.session_date, r.attempt) for r in coach.calls] == [
+        (date(2026, 11, 8), 1),
+        (date(2026, 11, 9), 2),
+    ]
+    assert "(first seen 2026-11-09)" in repo.latest_notebook()
