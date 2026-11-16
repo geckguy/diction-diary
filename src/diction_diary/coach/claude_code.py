@@ -48,6 +48,18 @@ SYSTEM_PROMPT = (
 _STDERR_TAIL = 500
 
 
+def _output_tail(stderr: str | None, stdout: str | None) -> str:
+    """The end of stderr; when that is empty, the end of stdout instead, so a
+    failure that only printed to stdout can still be diagnosed."""
+    err = (stderr or "").strip()
+    if err:
+        return err[-_STDERR_TAIL:]
+    out = (stdout or "").strip()
+    if out:
+        return f"no stderr; stdout: {out[-_STDERR_TAIL:]}"
+    return "no output"
+
+
 def _envelope(stdout: str) -> dict | None:
     try:
         env = json.loads(stdout)
@@ -143,7 +155,7 @@ class ClaudeCodeProvider:
             if env is not None and env.get("is_error"):
                 reason = _error_reason(env)
             else:
-                reason = (proc.stderr or "").strip()[-_STDERR_TAIL:] or "no stderr"
+                reason = _output_tail(proc.stderr, proc.stdout)
             raise CoachError("exit", f"exit code {proc.returncode}: {reason}")
         return parse_output(proc.stdout)
 

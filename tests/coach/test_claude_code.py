@@ -136,6 +136,31 @@ def test_nonzero_exit_kind():
     assert len(runner.calls) == 2
 
 
+def test_nonzero_exit_with_empty_stderr_shows_stdout_tail():
+    out = "x" * 600 + "STDOUT-END"
+    runner = Runner(_proc(out, 2, ""), _proc(out, 2, ""))
+    with pytest.raises(CoachError) as e:
+        ClaudeCodeProvider(runner=runner).review(REQ)
+    msg = str(e.value)
+    assert e.value.kind == "exit" and "exit code 2" in msg
+    assert "stdout" in msg and msg.endswith("STDOUT-END")
+    assert "x" * 491 not in msg  # at most 500 characters of stdout
+
+
+def test_nonzero_exit_prefers_stderr_over_stdout():
+    runner = Runner(_proc("OUT", 1, "ERR"), _proc("OUT", 1, "ERR"))
+    with pytest.raises(CoachError) as e:
+        ClaudeCodeProvider(runner=runner).review(REQ)
+    assert str(e.value).endswith("ERR") and "OUT" not in str(e.value)
+
+
+def test_nonzero_exit_with_no_output_at_all():
+    runner = Runner(_proc("", 1, ""), _proc("", 1, ""))
+    with pytest.raises(CoachError) as e:
+        ClaudeCodeProvider(runner=runner).review(REQ)
+    assert "no output" in str(e.value)
+
+
 def test_missing_binary_is_exit():
     runner = Runner(FileNotFoundError("claude"), FileNotFoundError("claude"))
     with pytest.raises(CoachError) as e:
