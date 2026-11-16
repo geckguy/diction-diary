@@ -47,7 +47,10 @@ MODEL_FIX = {
     "checking": "Checking for the transcription model. This takes a moment.",
     "missing": "The transcription model is not available yet. It downloads on first start.",
     "downloading": "Wait for the transcription model to finish downloading.",
-    "error": "The transcription model failed to load. Check the server log, then restart.",
+    "error": (
+        "The transcription model failed to load. Check the server log for the "
+        "reason; the next recording retries the load."
+    ),
 }
 
 

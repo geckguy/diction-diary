@@ -281,3 +281,10 @@ def test_transcriber_checking_and_error_reason(tmp_path):
     e = check(ModelStatus("error", error="RuntimeError: MPS out of memory"))
     assert not e.ok and "MPS out of memory" in e.detail and e.fix
     assert check(ModelStatus("error")).detail == "error"
+
+
+def test_model_error_fix_says_the_next_recording_retries(tmp_path):
+    r = check_health(cfg(tmp_path), lambda: ModelStatus("error"), which=all_found)
+    fix = by_name(r, "transcriber_model").fix
+    assert "server log" in fix and "next recording" in fix
+    assert "restart" not in fix
