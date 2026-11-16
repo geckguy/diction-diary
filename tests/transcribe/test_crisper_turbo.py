@@ -8,8 +8,11 @@ import pytest
 
 from diction_diary.transcribe.base import TranscriberError
 from diction_diary.transcribe.crisper_turbo import (
+    WEIGHTS,
+    ByteProgress,
     CrisperTurboTranscriber,
-    progress_bar_class,
+    Manifest,
+    download_fraction,
     to_transcript,
 )
 
@@ -166,12 +169,129 @@ def test_to_transcript_handles_no_words():
     assert t.words == [] and t.text == ""
 
 
-def test_progress_bar_reports_fractions_silently(capsys):
-    """Driven the way snapshot_download drives its tqdm_class."""
-    from tqdm.contrib.concurrent import thread_map
+MANIFEST = Manifest(small_bytes=100, weights_bytes=900, weights_sha256="abc")
 
+
+def test_download_fraction_counts_bytes():
+    assert download_fraction(MANIFEST, 0) == pytest.approx(0.1)
+    assert download_fraction(MANIFEST, 450) == pytest.approx(0.55)
+    assert download_fraction(MANIFEST, None) == pytest.approx(0.1)  # not started
+    # never 100% until the download call has returned
+    assert download_fraction(MANIFEST, 900) < 1.0
+
+
+def test_download_fraction_is_none_when_unreliable():
+    assert download_fraction(None, 10) is None
+    assert download_fraction(Manifest(100, None, "abc"), 10) is None
+    assert download_fraction(Manifest(100, 900, None), 10) is None
+    assert download_fraction(Manifest(0, 0, "abc"), 0) is None
+    assert download_fraction(MANIFEST, 901) is None  # bigger than expected
+
+
+def test_byte_progress_is_monotonic_and_sticky_none():
+    sizes = iter([None, 0, 450, 300, 900])
     seen = []
-    thread_map(lambda i: i, range(4), tqdm_class=progress_bar_class(seen.append))
-    assert seen and seen == sorted(seen) and seen[-1] == 1.0
-    captured = capsys.readouterr()
-    assert captured.out == "" and captured.err == ""
+    p = ByteProgress(MANIFEST, lambda: next(sizes), seen.append)
+    for _ in range(5):
+        p.poll_once()
+    assert seen == sorted(seen)
+    assert seen[0] == pytest.approx(0.1) and seen[2] == pytest.approx(0.55)
+    assert seen[-1] < 1.0
+
+    sizes = iter([450, 5000, 600])
+    seen = []
+    p = ByteProgress(MANIFEST, lambda: next(sizes), seen.append)
+    for _ in range(3):
+        p.poll_once()
+    assert seen[0] == pytest.approx(0.55)
+    assert seen[1:] == [None, None]  # once unreliable, never a number again
+
+
+class DownloadStub(CrisperTurboTranscriber):
+    """Runs the real _download with the hub calls faked."""
+
+    def __init__(self, manifest=MANIFEST, manifest_error=None):
+        super().__init__()
+        self.manifest = manifest
+        self.manifest_error = manifest_error
+        self.fetches = []
+        self.partial = None
+        self.reports = []
+        self.reported = threading.Condition()
+        self.poll_interval_s = 0.005
+
+    def _fetch(self, revision, *, allow=None, ignore=None, plain_http=False):
+        self.fetches.append((revision, allow, ignore, plain_http))
+        if allow == [WEIGHTS]:
+            for size in (300, 600):
+                self.partial = size
+                expected = download_fraction(self.manifest, size)
+                self.wait_for(lambda e=expected: e in self.reports)
+            self.partial = None  # the blob is moved into place when done
+        return Path("/cache/snapshots/sha1")
+
+    def _manifest(self, revision):
+        assert revision == "sha1"
+        if self.manifest_error:
+            raise self.manifest_error
+        return self.manifest
+
+    def _partial_size(self, sha256):
+        assert sha256 == "abc"
+        return self.partial
+
+    def wait_for(self, pred):
+        with self.reported:
+            assert self.reported.wait_for(pred, timeout=5)
+
+    def report(self, f):
+        with self.reported:
+            self.reports.append(f)
+            self.reported.notify_all()
+
+
+def test_download_fetches_small_files_then_weights_with_byte_progress():
+    t = DownloadStub()
+    assert t._download(t.report) == Path("/cache/snapshots/sha1")
+    assert t.fetches == [
+        (None, None, [WEIGHTS], False),  # small files; writes refs/main
+        ("sha1", [WEIGHTS], None, True),  # weights, pinned, plain HTTP
+    ]
+    numbers = [r for r in t.reports if r is not None]
+    assert numbers == sorted(numbers) and len(numbers) == len(t.reports)
+    assert pytest.approx(0.1) in numbers  # after the small files
+    assert download_fraction(MANIFEST, 300) in numbers
+    assert download_fraction(MANIFEST, 600) in numbers
+    assert t.reports[-1] == 1.0
+
+
+def test_download_without_metadata_reports_no_percentage():
+    t = DownloadStub(manifest_error=OSError("offline"))
+
+    def fetch(revision, *, allow=None, ignore=None, plain_http=False):
+        t.fetches.append((revision, allow, ignore, plain_http))
+        return Path("/cache/snapshots/sha1")
+
+    t._fetch = fetch
+    t._download(t.report)
+    assert t.fetches == [
+        (None, None, [WEIGHTS], False),
+        ("sha1", [WEIGHTS], None, True),
+    ]
+    assert t.reports[:-1] and all(r is None for r in t.reports[:-1])
+    assert t.reports[-1] == 1.0
+
+
+def test_unknown_size_shows_downloading_without_a_percentage():
+    t = DownloadStub(manifest=Manifest(100, None, "abc"))
+    t._fetch = lambda revision, **k: Path("/cache/snapshots/sha1")
+    t._cached_snapshot = lambda: None
+    t._load = lambda local_dir: SimpleNamespace()
+    t._warm_up = lambda model: None
+    observed = []
+    t.ensure_model(lambda f: observed.append((f, t.status())))
+    during = [s for f, s in observed if f is None]
+    assert during and all(
+        (s.state, s.progress) == ("downloading", None) for s in during
+    )
+    assert t.status().state == "ready"

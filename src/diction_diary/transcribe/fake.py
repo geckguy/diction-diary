@@ -46,7 +46,9 @@ class FakeTranscriber:
     def is_ready(self) -> bool:
         return True
 
-    def ensure_model(self, progress: Callable[[float], None] | None = None) -> None:
+    def ensure_model(
+        self, progress: Callable[[float | None], None] | None = None
+    ) -> None:
         return None
 
     def transcribe(self, wav: Path) -> Transcript:
