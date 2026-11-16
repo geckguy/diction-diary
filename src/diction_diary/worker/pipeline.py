@@ -117,6 +117,19 @@ class Pipeline:
             self.repo.set_status(session_id, S.FAILED, "internal")
 
     def _run(self, s: Session) -> None:
+        runnable = (S.RECORDED, S.TRANSCRIBING, S.ANALYSING)
+        if s.status in runnable and self.repo.get_review_json(s.id) is not None:
+            # The review and `done` commit together, so a stored review means the
+            # session is done, whatever its status says now. Running it again
+            # would double the suggestions, notebook versions, topic_log rows
+            # and adoption counts, so restore `done` instead.
+            log.warning(
+                "session %d is %s but already has a review; restoring done",
+                s.id,
+                s.status.value,
+            )
+            self.repo.set_status(s.id, S.DONE)
+            return
         if s.status in (S.RECORDED, S.TRANSCRIBING):
             stored = self._transcribe(s)
             if stored is None:
@@ -278,7 +291,8 @@ class Pipeline:
                 s.id, provider=self.coach.name, model=self.coach.model
             )
             self.repo.set_status(s.id, S.DONE)
+        # `done` is committed: nothing after this line may change the status.
         try:
             write_notebook_file(self.config.data_dir, review.notebook)
-        except OSError:  # the database holds every version; the file is a mirror
+        except Exception:  # the database holds every version; the file is a mirror
             log.exception("session %d: could not write notebook.md", s.id)

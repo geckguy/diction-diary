@@ -315,3 +315,62 @@ def test_request_carries_session_date_and_attempt(pipe, make_session, repo, coac
         (date(2026, 11, 9), 2),
     ]
     assert "(first seen 2026-11-09)" in repo.latest_notebook()
+
+
+def test_post_commit_failure_keeps_done(make_pipe, repo, sid, monkeypatch, caplog):
+    """The review is committed; a broken notebook.md mirror must not undo `done`."""
+    import diction_diary.worker.pipeline as pipeline_mod
+
+    def boom(*a, **k):
+        raise ValueError("unexpected mirror bug")
+
+    monkeypatch.setattr(pipeline_mod, "write_notebook_file", boom)
+    make_pipe().process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.DONE, None)
+    assert repo.get_review_json(sid) and repo.latest_notebook()
+    rec = [r for r in caplog.records if "notebook.md" in r.getMessage()]
+    assert rec and rec[0].exc_info is not None
+
+
+def _counts(repo, coach):
+    return (
+        len(coach.calls),
+        [tuple(r) for r in _adoption(repo)],
+        repo.conn.execute("SELECT COUNT(*) FROM suggestions").fetchone()[0],
+        len(repo.notebook_versions()),
+        [e.action for e in repo.topic_log()].count("done"),
+        len(repo.get_findings(2)),
+    )
+
+
+@pytest.mark.parametrize("resume_from", [S.RECORDED, S.TRANSCRIBING, S.ANALYSING])
+def test_stored_review_is_never_reviewed_again(
+    make_pipe, make_session, repo, resume_from
+):
+    # adoption only counts when an earlier session suggested a word used here
+    earlier = make_session()
+    repo.save_suggestions(earlier, [("very quiet", "quiet")])
+    sid = make_session()
+    coach = FakeCoachProvider()
+    make_pipe(coach=coach).process(sid)
+    assert repo.get_session(sid).status == S.DONE
+    before = _counts(repo, coach)
+    assert before[1] == [(1,)]
+
+    # an older build flipped a reviewed session to failed/internal; the user
+    # retries it (failed -> recorded), or the worker re-queues it on start
+    repo.set_status(sid, S.FAILED, "internal")
+    repo.set_status(sid, resume_from)
+
+    class Never(FakeTranscriber):
+        def ensure_model(self, progress=None):
+            raise AssertionError("loaded the model again")
+
+        def transcribe(self, wav):
+            raise AssertionError("transcribed again")
+
+    make_pipe(Never(), coach).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.DONE, None)
+    assert _counts(repo, coach) == before
