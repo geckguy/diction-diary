@@ -123,19 +123,23 @@ def main(argv: list[str] | None = None) -> None:
     except ConfigError as e:
         _fail(str(e))
     try:
+        transcriber = FakeTranscriber() if args.dev_fakes else make_transcriber(config)
+        coach = make_coach(config, args.dev_fakes)
+    except ConfigError as e:
+        _fail(str(e))
+    bank = load_bank()
+    if args.command == "process":
+        # Before any side effect: a failed load must not leave a `recorded`
+        # session (or a topic_log row) behind for the next `serve` to pick up.
+        _load_for_process(args, transcriber, bank)
+
+    try:
         config.data_dir.mkdir(parents=True, exist_ok=True)
         conn = connect(config.data_dir / DB_NAME)
         migrate(conn)
     except (OSError, sqlite3.Error) as e:
         _fail(f"cannot open the database in {config.data_dir}: {e}")
-
-    try:
-        transcriber = FakeTranscriber() if args.dev_fakes else make_transcriber(config)
-        coach = make_coach(config, args.dev_fakes)
-    except ConfigError as e:
-        _fail(str(e))
     repo = Repo(conn)
-    bank = load_bank()
     today = TodayService(repo, bank, local_today)
     pipeline = Pipeline(
         repo, transcriber, coach, {t.id: t for t in bank}, config, local_today
@@ -163,17 +167,26 @@ def main(argv: list[str] | None = None) -> None:
     app.start(host=config.host, port=config.port, _check_port=False)
 
 
-def _process(args, pipeline, today) -> None:
-    """Store the recording as a new session, run it, print the review."""
+def _load_for_process(args, transcriber, bank) -> None:
+    """Check --topic and load the model, before `process` touches the data dir."""
     from diction_diary.transcribe import TranscriberError
 
+    if args.topic is not None and args.topic not in {t.id for t in bank}:
+        _fail(f"unknown topic {args.topic!r}")
+    print(f"Loading the transcription model ({transcriber.name})...")
+    try:
+        transcriber.ensure_model()  # transcribe() raises without a load
+    except TranscriberError as e:
+        _fail(str(e))
+
+
+def _process(args, pipeline, today) -> None:
+    """Store the recording as a new session, run it, print the review.
+
+    The model is already loaded (_load_for_process).
+    """
     repo = pipeline.repo
-    if args.topic is not None:
-        if today.topic(args.topic) is None:
-            _fail(f"unknown topic {args.topic!r}")
-        topic_id = args.topic
-    else:
-        topic_id = today.get_today().topic.id
+    topic_id = args.topic if args.topic is not None else today.get_today().topic.id
     d = local_today()
     ext = args.audio.suffix.lower().lstrip(".") or "audio"
     audio_dir = pipeline.config.data_dir / "audio"
@@ -184,11 +197,6 @@ def _process(args, pipeline, today) -> None:
         shutil.copyfile(args.audio, dst)
         repo.set_session_meta(sid, audio_path=str(dst))
 
-    print(f"Loading the transcription model ({pipeline.transcriber.name})...")
-    try:
-        pipeline.transcriber.ensure_model()  # transcribe() raises without a load
-    except TranscriberError as e:
-        _fail(str(e))
     pipeline.process(sid)
     _print_result(repo, sid, topic_id, pipeline.timings)
 

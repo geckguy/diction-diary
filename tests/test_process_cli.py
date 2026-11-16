@@ -135,3 +135,25 @@ def test_serve_still_parses():
     assert (a.command, a.dev_fakes) == ("serve", True)
     a = _parser().parse_args(["serve", "--config", "x.toml"])
     assert a.command == "serve" and str(a.config) == "x.toml"
+
+
+def test_model_load_failure_leaves_no_session(clip, cfg, tmp_path, monkeypatch, capsys):
+    """ensure_model() runs before any DB row, audio copy or topic_log write, so a
+    failed load cannot leave an orphan `recorded` session for `serve` to re-queue."""
+    import diction_diary.__main__ as cli
+    from diction_diary import transcribe
+    from diction_diary.transcribe import FakeTranscriber, TranscriberError
+
+    class Unloadable(FakeTranscriber):
+        def ensure_model(self, progress=None):
+            raise TranscriberError("model files missing")
+
+    monkeypatch.setattr(transcribe, "make_transcriber", lambda c: Unloadable())
+    monkeypatch.setattr(cli, "make_coach", lambda c, d: FakeCoachProvider())
+    with pytest.raises(SystemExit) as e:
+        main(["process", str(clip), "--config", str(cfg)])
+    assert e.value.code == 1
+    assert "model files missing" in capsys.readouterr().err
+    data = tmp_path / "data"
+    assert not (data / "audio").exists()  # no audio copied
+    assert not (data / "diction.db").exists()  # so no session and no topic_log row
