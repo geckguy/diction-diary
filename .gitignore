@@ -9,5 +9,7 @@ spikes/transcription/samples/
 spikes/transcription/out/
 config.toml
 web/build/
+web/node_modules/
+web/.svelte-kit/
 .pytest_cache/
 .ruff_cache/

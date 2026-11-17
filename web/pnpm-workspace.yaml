@@ -1,0 +1,7 @@
+# engineStrict is off because this Mac runs node 23.11, which vite-plugin-svelte 7
+# and jsdom exclude from their engines ranges (odd, end-of-life release).
+# Everything works on it; node 24 LTS is the proper fix, after which this can go
+# back to true.
+engineStrict: false
+allowBuilds:
+  esbuild: true
