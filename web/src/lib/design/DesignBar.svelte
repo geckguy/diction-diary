@@ -19,7 +19,7 @@
 <nav class="bar" aria-label="Design directions">
 	<span class="name">{name}</span>
 	<span class="links">
-		{#each ['a', 'a1', 'a2', 'a3', 'b', 'c'] as d (d)}
+		{#each ['a', 'a1', 'a2', 'a3', 'a2-d1', 'a2-d2', 'a2-d3', 'b', 'c'] as d (d)}
 			<a href="/design/{d}" aria-current={d === current ? 'page' : undefined}>{d.toUpperCase()}</a>
 		{/each}
 	</span>

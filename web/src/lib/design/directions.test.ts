@@ -79,3 +79,13 @@ describe.each(['a1', 'a2', 'a3'] as const)('direction A type system %s', (varian
 		expect(link?.getAttribute('href')).not.toMatch(/Fraunces|Source\+Sans/);
 	});
 });
+
+describe.each(['d1', 'd2', 'd3'] as const)('A2 dark palette %s', (dark) => {
+	test('sets only the dark fallbacks, keeping the A2 type', () => {
+		stubMotion(false);
+		const { container } = render(DirectionA, { variant: 'a2', dark });
+		const style = (container.querySelector('.dd-root') as HTMLElement).getAttribute('style');
+		expect(style).toMatch(/--dark-bg: #/);
+		expect(style).toMatch(/Young Serif/);
+	});
+});

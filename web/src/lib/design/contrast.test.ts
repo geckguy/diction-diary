@@ -7,10 +7,15 @@ import { describe, expect, test } from 'vitest';
 
 type Theme = 'light' | 'dark';
 
+// A variable path keeps Vite from rewriting `new URL()` into an asset URL.
+const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
+
 function tokens(file: string): Record<Theme, Record<string, string>> {
-	const src = readFileSync(new URL(file, import.meta.url), 'utf8');
+	const src = read(file);
 	const out: Record<Theme, Record<string, string>> = { light: {}, dark: {} };
-	for (const m of src.matchAll(/--([\w-]+):\s*light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)/gi)) {
+	const re =
+		/--([\w-]+):\s*light-dark\((#[0-9a-f]{6}),\s*(?:var\(--dark-[\w-]+,\s*)?(#[0-9a-f]{6})\)?\)/gi;
+	for (const m of src.matchAll(re)) {
 		out.light[m[1]] = m[2];
 		out.dark[m[1]] = m[3];
 	}
@@ -38,6 +43,7 @@ function pairs(t: Record<string, string>): [string, string, number][] {
 	for (const bg of ['bg', 'surface']) {
 		add('ink', bg, 4.5);
 		add('ink-2', bg, 4.5);
+		add('ink-3', bg, 4.5);
 		for (const k of KINDS) add(`k-${k}`, bg, 3);
 	}
 	add('accent', 'bg', 4.5);
@@ -67,6 +73,43 @@ const rows = (['DirectionA', 'DirectionB', 'DirectionC'] as const).flatMap((d) =
 			r: ratio(t[theme][fg], t[theme][bg]).toFixed(2)
 		}))
 	);
+});
+
+// The dark palette options for A2 (darkA.ts) have stricter targets:
+// body text 7:1 on every surface step, secondary and muted text and the
+// finding underlines 4.5:1.
+const darkSrc = read('./darkA.ts');
+const darkRows = [...darkSrc.matchAll(/^\t(d\d): \{([\s\S]*?)^\t\}/gm)].flatMap(([, id, body]) => {
+	const t: Record<string, string> = {};
+	for (const m of body.matchAll(/'?([\w-]+)'?: '(#[0-9a-f]{6})'/gi)) t[m[1]] = m[2];
+	const p: [string, string, number][] = [];
+	for (const bg of ['bg', 'surface', 'raised']) {
+		p.push(['ink', bg, 7], ['ink-2', bg, 4.5], ['ink-3', bg, 4.5]);
+	}
+	for (const bg of ['bg', 'surface']) {
+		for (const k of KINDS) p.push([`k-${k}`, bg, 4.5]);
+		p.push(['accent', bg, 4.5]);
+	}
+	p.push(['on-accent', 'accent', 4.5], ['on-accent', 'accent-hover', 4.5]);
+	return p.map(([fg, bg, min]) => ({
+		d: `A2-${id}`,
+		theme: 'dark',
+		fg,
+		bg,
+		min,
+		fgHex: t[fg],
+		bgHex: t[bg],
+		r: ratio(t[fg], t[bg]).toFixed(2)
+	}));
+});
+
+describe('A2 dark palette contrast', () => {
+	test('found all three palettes', () => {
+		expect(new Set(darkRows.map((r) => r.d)).size).toBe(3);
+	});
+	test.each(darkRows)('$d: $fg $fgHex on $bg $bgHex = $r (needs $min)', ({ r, min }) => {
+		expect(Number(r)).toBeGreaterThanOrEqual(min);
+	});
 });
 
 describe('design direction contrast', () => {

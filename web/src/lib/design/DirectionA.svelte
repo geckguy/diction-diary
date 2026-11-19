@@ -4,6 +4,7 @@
 	import './kinds.css';
 	import DesignBar from './DesignBar.svelte';
 	import { typeSystems } from './typeA.ts';
+	import { darkPalettes } from './darkA.ts';
 	import { FakeMic, MAX_S, MARKS_S, TARGET_S, polar } from './fakeMic.svelte.ts';
 	import {
 		focus,
@@ -19,13 +20,21 @@
 		type Rubric
 	} from './fixtures.ts';
 
-	let { variant = 'a' }: { variant?: keyof typeof typeSystems } = $props();
+	let {
+		variant = 'a',
+		dark
+	}: { variant?: keyof typeof typeSystems; dark?: keyof typeof darkPalettes } = $props();
 	const type = $derived(typeSystems[variant]);
+	const palette = $derived(dark ? darkPalettes[dark] : null);
 	const typeStyle = $derived(
-		Object.entries(type.vars)
+		[
+			...Object.entries(type.vars),
+			...Object.entries(palette?.tokens ?? {}).map(([k, v]) => [`--dark-${k}`, v])
+		]
 			.map(([k, v]) => `${k}: ${v}`)
 			.join('; ')
 	);
+	const barName = $derived(palette ? `${type.name}, dark: ${palette.name}` : type.name);
 
 	const mic = new FakeMic();
 	$effect(() => {
@@ -49,7 +58,7 @@
 </svelte:head>
 
 <div class="dd-root a" style={typeStyle}>
-	<DesignBar current={variant} name={type.name} />
+	<DesignBar current={dark ? `${variant}-${dark}` : variant} name={barName} />
 
 	<div class="book">
 		<!-- Today -->
@@ -221,18 +230,24 @@
 
 <style>
 	.a {
-		/* paper and ink by day, night ink after dark */
-		--bg: light-dark(#f7f3ea, #121826);
-		--ink: light-dark(#1e1b16, #ece6d9);
-		--ink-2: light-dark(#5e574b, #a9b1bf);
-		--line: light-dark(#dcd3c2, #2e384b);
-		--accent: light-dark(#c0361a, #ff7b5c);
-		--on-accent: light-dark(#ffffff, #1a0a05);
-		--k-filler: light-dark(#9a6200, #e2a94b);
-		--k-hedge: light-dark(#3b5b8c, #93b3e3);
-		--k-repetition: light-dark(#8a3a6d, #da8cc0);
-		--k-restart: light-dark(#4c6a27, #a8c77b);
-		--k-overused: light-dark(#1c6c75, #71c4cd);
+		/* Paper and ink by day. The dark value is a fallback that the dark
+		   palette options (darkA.ts) replace through --dark-* variables. */
+		--bg: light-dark(#f7f3ea, var(--dark-bg, #121826));
+		--surface: light-dark(#fffdf8, var(--dark-surface, #1a2233));
+		--raised: light-dark(#ffffff, var(--dark-raised, #222b3e));
+		--line: light-dark(#dcd3c2, var(--dark-line, #2e384b));
+		--border: light-dark(#c9bfab, var(--dark-border, #3d4860));
+		--ink: light-dark(#1e1b16, var(--dark-ink, #ece6d9));
+		--ink-2: light-dark(#5e574b, var(--dark-ink-2, #a9b1bf));
+		--ink-3: light-dark(#6b6355, var(--dark-ink-3, #8b93a3));
+		--accent: light-dark(#c0361a, var(--dark-accent, #ff7b5c));
+		--accent-hover: light-dark(#a42d14, var(--dark-accent-hover, #ff977d));
+		--on-accent: light-dark(#ffffff, var(--dark-on-accent, #1a0a05));
+		--k-filler: light-dark(#9a6200, var(--dark-k-filler, #e2a94b));
+		--k-hedge: light-dark(#3b5b8c, var(--dark-k-hedge, #93b3e3));
+		--k-repetition: light-dark(#8a3a6d, var(--dark-k-repetition, #da8cc0));
+		--k-restart: light-dark(#4c6a27, var(--dark-k-restart, #a8c77b));
+		--k-overused: light-dark(#1c6c75, var(--dark-k-overused, #71c4cd));
 
 		/* Faces and their tuning come from typeA.ts via the style attribute. */
 		font: 400 var(--body-size)/1.55 var(--sans);
@@ -352,6 +367,9 @@
 		border-radius: 999px;
 		padding: 0.75rem 1.4rem;
 		font-weight: 600;
+	}
+	.start:hover {
+		background: var(--accent-hover);
 	}
 	.dot {
 		width: 0.6rem;
