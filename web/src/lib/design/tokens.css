@@ -1,0 +1,134 @@
+/*
+ * Diction Diary design tokens: the speaker's journal.
+ * Light is warm paper and ink. Dark is "ink on slate" and follows the
+ * system unless <html data-theme="light|dark"> overrides it.
+ * Every colour pair is checked by tokens.test.ts; see docs/design-system.md.
+ */
+
+:root {
+	color-scheme: light;
+
+	/* surfaces, lowest to highest */
+	--bg: #f7f3ea;
+	--surface: #fffdf8;
+	--raised: #ffffff;
+	/* rules and borders */
+	--line: #dcd3c2;
+	--border: #c9bfab;
+	/* text: primary, secondary, muted */
+	--ink: #1e1b16;
+	--ink-2: #5e574b;
+	--ink-3: #6b6355;
+	/* ember: recording state and key highlights only */
+	--accent: #c0361a;
+	--accent-hover: #a42d14;
+	--on-accent: #ffffff;
+	/* status */
+	--ok: #3d6b2f;
+	/* finding kinds (underline colours; style comes from Highlight) */
+	--k-filler: #9a6200;
+	--k-hedge: #3b5b8c;
+	--k-repetition: #8a3a6d;
+	--k-restart: #4c6a27;
+	--k-overused: #1c6c75;
+	--k-starter: #6b4f8f;
+	--k-other: #6b6355;
+
+	/* type: faces */
+	--face-display: 'Young Serif', Cooper, Georgia, serif;
+	--face-serif: 'Newsreader Variable', Newsreader, 'Iowan Old Style', Georgia, serif;
+	--face-sans: 'Familjen Grotesk Variable', 'Familjen Grotesk', 'Helvetica Neue', Arial, sans-serif;
+	--face-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+	/* type: scale (rem, 1rem = 16px) */
+	--step--2: 0.8125rem; /* kbd, chart labels */
+	--step--1: 0.875rem; /* captions, leads, legends */
+	--step-0: 1.0625rem; /* UI body */
+	--step-1: 1.25rem; /* reading text: transcripts, quotes */
+	--step-2: 1.375rem; /* margin-note titles */
+	--step-3: clamp(1.375rem, 3.4vw, 1.75rem); /* the gist, section display */
+	--step-4: clamp(2rem, 9vw, 2.75rem); /* the timer */
+	--step-5: clamp(2rem, 5.8vw, 4rem); /* the day's topic */
+	--leading-tight: 1.1;
+	--leading-ui: 1.55;
+	--leading-read: 1.8;
+
+	/* spacing */
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-5: 1.5rem;
+	--space-6: 2rem;
+	--space-7: 3rem;
+	--space-8: 4.5rem;
+	--measure: 40rem; /* the main text column */
+	--margin-col: 16rem; /* the margin-note column */
+
+	/* radius */
+	--r-sm: 4px;
+	--r-md: 8px;
+	--r-pill: 999px;
+
+	/* motion */
+	--dur-1: 120ms; /* hovers, presses */
+	--dur-2: 240ms; /* state changes, the timer arc */
+	--dur-pulse: 1600ms; /* the recording pulse */
+	--ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		color-scheme: dark;
+		--bg: #161a18;
+		--surface: #1d2220;
+		--raised: #252b28;
+		--line: #323a36;
+		--border: #48524d;
+		--ink: #e4e9e4;
+		--ink-2: #b4bcb5;
+		--ink-3: #97a199;
+		--accent: #ff6a3d;
+		--accent-hover: #ff8560;
+		--on-accent: #1a0802;
+		--ok: #a9d47a;
+		--k-filler: #f0b44c;
+		--k-hedge: #90b7e6;
+		--k-repetition: #e494c6;
+		--k-restart: #a9d47a;
+		--k-overused: #62d0d6;
+		--k-starter: #c4a8e6;
+		--k-other: #97a199;
+	}
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #161a18;
+	--surface: #1d2220;
+	--raised: #252b28;
+	--line: #323a36;
+	--border: #48524d;
+	--ink: #e4e9e4;
+	--ink-2: #b4bcb5;
+	--ink-3: #97a199;
+	--accent: #ff6a3d;
+	--accent-hover: #ff8560;
+	--on-accent: #1a0802;
+	--ok: #a9d47a;
+	--k-filler: #f0b44c;
+	--k-hedge: #90b7e6;
+	--k-repetition: #e494c6;
+	--k-restart: #a9d47a;
+	--k-overused: #62d0d6;
+	--k-starter: #c4a8e6;
+	--k-other: #97a199;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--dur-1: 0ms;
+		--dur-2: 0ms;
+		--dur-pulse: 0ms;
+	}
+}

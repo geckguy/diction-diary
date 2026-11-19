@@ -2,6 +2,9 @@
 	import { onMount } from 'svelte';
 	import { getHealth, keepLoginCheck, type HealthReport } from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import MarginNote from '#lib/ui/MarginNote.svelte';
+	import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
 
 	// While something is failing (e.g. the model is still downloading), keep polling.
 	// Polls are shallow when they can be: a deep check can start a real `claude -p`
@@ -53,15 +56,60 @@
 	<title>Diction Diary</title>
 </svelte:head>
 
-<main>
-	<h1>Diction Diary</h1>
-	{#if error !== null}
-		<p>Could not reach the server: {error}</p>
-	{/if}
-	{#if report}
-		<HealthPanel {report} />
-	{:else if error === null}
-		<p>Checking…</p>
-	{/if}
-	<button type="button" onclick={() => check(true)}>Re-check</button>
-</main>
+<div class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16">
+	<header class="flex flex-wrap items-center justify-between gap-4 border-b border-line py-4">
+		<p class="font-display text-step-1">Diction Diary</p>
+		<ThemeToggle />
+	</header>
+
+	<div class="spread">
+		<main class="min-w-0">
+			<h1 class="mt-12 mb-3 font-display text-step-5 leading-tight">Getting ready</h1>
+			<p class="mb-10 max-w-prose font-serif text-step-1 text-ink-2 italic">
+				Everything needed to record, transcribe and review, checked on this Mac.
+			</p>
+			{#if error !== null}
+				<p class="mb-6 border-l-2 border-accent pl-4">Could not reach the server: {error}</p>
+			{/if}
+			{#if report}
+				<HealthPanel {report} />
+			{:else if error === null}
+				<p class="text-ink-2">Checking…</p>
+			{/if}
+			<div class="mt-10">
+				<Button onclick={() => check(true)}>Re-check</Button>
+			</div>
+		</main>
+		<aside class="margin" aria-label="Margin notes">
+			<MarginNote lead="Before your first session" title="Every check has to pass">
+				Recording stays off until ffmpeg, the transcription model, the data folder and your Claude
+				login all work. Each failing check says how to fix it.
+			</MarginNote>
+		</aside>
+	</div>
+</div>
+
+<style>
+	.spread {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, var(--margin-col));
+		gap: clamp(2rem, 5vw, 4.5rem);
+	}
+	.margin {
+		min-width: 0;
+		margin-top: var(--space-8);
+		padding-left: var(--space-5);
+		border-left: 1px solid var(--line);
+	}
+	@media (max-width: 760px) {
+		.spread {
+			grid-template-columns: minmax(0, 1fr);
+		}
+		.margin {
+			margin-top: 0;
+			padding: var(--space-5) 0 0;
+			border-left: 0;
+			border-top: 1px solid var(--line);
+		}
+	}
+</style>

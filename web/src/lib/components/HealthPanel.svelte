@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { HealthReport } from '#lib/api.ts';
+	import Tag from '#lib/ui/Tag.svelte';
 
 	let { report }: { report: HealthReport } = $props();
 
@@ -7,21 +8,76 @@
 	let passing = $derived(report.checks.filter((c) => c.ok));
 </script>
 
-<section aria-label="Health">
+<section aria-label="Health" class="health">
 	{#if failing.length > 0}
-		<ul>
+		<ul class="failing">
 			{#each failing as check (check.name)}
 				<li>
-					<strong>{check.name}</strong>
-					<span>{check.detail}</span>
+					<p class="head">
+						<strong class="name">{check.name}</strong>
+						<Tag tone="fail">Needs a fix</Tag>
+					</p>
+					<span class="detail">{check.detail}</span>
 					{#if check.fix}
-						<p>{check.fix}</p>
+						<p class="fix">{check.fix}</p>
 					{/if}
 				</li>
 			{/each}
 		</ul>
 	{/if}
 	{#if passing.length > 0}
-		<p>All good: {passing.map((c) => c.name).join(', ')}</p>
+		<p class="all-good">
+			<span class="tick" aria-hidden="true">✓</span>All good: {passing
+				.map((c) => c.name)
+				.join(', ')}
+		</p>
 	{/if}
 </section>
+
+<style>
+	.health {
+		display: grid;
+		gap: var(--space-5);
+	}
+	.failing {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: var(--space-5);
+	}
+	.failing li {
+		display: grid;
+		gap: var(--space-1);
+		padding-left: var(--space-4);
+		border-left: 2px solid var(--accent);
+	}
+	.head {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-3);
+		margin: 0;
+	}
+	.name {
+		font: 500 var(--step--1) / 1.3 var(--face-mono);
+	}
+	.detail {
+		font: italic 400 var(--step-1) / 1.4 var(--face-serif);
+		color: var(--ink-2);
+	}
+	.fix {
+		margin: var(--space-1) 0 0;
+		max-width: var(--measure);
+	}
+	.all-good {
+		display: flex;
+		gap: var(--space-2);
+		margin: 0;
+		color: var(--ink-2);
+	}
+	.tick {
+		color: var(--ok);
+		font-family: var(--face-mono);
+	}
+</style>

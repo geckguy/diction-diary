@@ -1,1 +1,57 @@
 @import 'tailwindcss';
+@import '../lib/design/tokens.css';
+
+/* Tailwind utilities read the design tokens (docs/design-system.md), so
+   `bg-surface`, `text-ink-2`, `font-serif`, `text-step-1` follow the theme. */
+@theme inline {
+	--color-bg: var(--bg);
+	--color-surface: var(--surface);
+	--color-raised: var(--raised);
+	--color-line: var(--line);
+	--color-border: var(--border);
+	--color-ink: var(--ink);
+	--color-ink-2: var(--ink-2);
+	--color-ink-3: var(--ink-3);
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-on-accent: var(--on-accent);
+	--color-ok: var(--ok);
+	--color-k-filler: var(--k-filler);
+	--color-k-hedge: var(--k-hedge);
+	--color-k-repetition: var(--k-repetition);
+	--color-k-restart: var(--k-restart);
+	--color-k-overused: var(--k-overused);
+	--color-k-starter: var(--k-starter);
+	--color-k-other: var(--k-other);
+
+	--font-display: var(--face-display);
+	--font-serif: var(--face-serif);
+	--font-sans: var(--face-sans);
+	--font-mono: var(--face-mono);
+
+	--text-step--2: var(--step--2);
+	--text-step--1: var(--step--1);
+	--text-step-0: var(--step-0);
+	--text-step-1: var(--step-1);
+	--text-step-2: var(--step-2);
+	--text-step-3: var(--step-3);
+	--text-step-4: var(--step-4);
+	--text-step-5: var(--step-5);
+
+	--radius-sm: var(--r-sm);
+	--radius-md: var(--r-md);
+	--radius-pill: var(--r-pill);
+}
+
+@layer base {
+	html {
+		background: var(--bg);
+		color: var(--ink);
+		font: 400 var(--step-0) / var(--leading-ui) var(--face-sans);
+		-webkit-font-smoothing: antialiased;
+	}
+	:focus-visible {
+		outline: 2px solid var(--ink);
+		outline-offset: 3px;
+	}
+}
