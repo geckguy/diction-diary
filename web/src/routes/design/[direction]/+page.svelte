@@ -18,8 +18,8 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-{#if direction === 'a'}
-	<DirectionA />
+{#if direction === 'a' || direction === 'a1' || direction === 'a2' || direction === 'a3'}
+	{#key direction}<DirectionA variant={direction} />{/key}
 {:else if direction === 'b'}
 	<DirectionB />
 {:else if direction === 'c'}

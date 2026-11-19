@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import type { Component } from 'svelte';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import DirectionA from './DirectionA.svelte';
 import DirectionB from './DirectionB.svelte';
@@ -25,11 +26,13 @@ afterEach(() => {
 	delete document.documentElement.dataset.theme;
 });
 
-describe.each([
+const all: [string, Component][] = [
 	['A', DirectionA],
 	['B', DirectionB],
 	['C', DirectionC]
-])('direction %s', (_, Direction) => {
+];
+
+describe.each(all)('direction %s', (_, Direction) => {
 	test('mocks the three screens with a timer and several finding kinds', () => {
 		stubMotion(false);
 		const { container } = render(Direction);
@@ -62,5 +65,17 @@ describe.each([
 		const raf = stubMotion(false);
 		render(Direction);
 		expect(raf).toHaveBeenCalled();
+	});
+});
+
+describe.each(['a1', 'a2', 'a3'] as const)('direction A type system %s', (variant) => {
+	test('renders with its own faces and the same structure', () => {
+		stubMotion(false);
+		const { container } = render(DirectionA, { variant });
+		expect(screen.getByRole('progressbar')).toBeInTheDocument();
+		const root = container.querySelector('.dd-root') as HTMLElement;
+		expect(root.getAttribute('style')).not.toMatch(/Fraunces|Source Sans/);
+		const link = document.head.querySelector('link[rel="stylesheet"][href*="fonts.googleapis"]');
+		expect(link?.getAttribute('href')).not.toMatch(/Fraunces|Source\+Sans/);
 	});
 });

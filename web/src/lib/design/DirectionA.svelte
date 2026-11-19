@@ -3,6 +3,7 @@
 	// a margin column: the topic is the day's entry, notes live in the margin.
 	import './kinds.css';
 	import DesignBar from './DesignBar.svelte';
+	import { typeSystems } from './typeA.ts';
 	import { FakeMic, MAX_S, MARKS_S, TARGET_S, polar } from './fakeMic.svelte.ts';
 	import {
 		focus,
@@ -17,6 +18,14 @@
 		usedKinds,
 		type Rubric
 	} from './fixtures.ts';
+
+	let { variant = 'a' }: { variant?: keyof typeof typeSystems } = $props();
+	const type = $derived(typeSystems[variant]);
+	const typeStyle = $derived(
+		Object.entries(type.vars)
+			.map(([k, v]) => `${k}: ${v}`)
+			.join('; ')
+	);
 
 	const mic = new FakeMic();
 	$effect(() => {
@@ -36,14 +45,11 @@
 <svelte:head>
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-	<link
-		rel="stylesheet"
-		href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Source+Sans+3:ital,wght@0,400..700;1,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap"
-	/>
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?{type.fonts}&display=swap" />
 </svelte:head>
 
-<div class="dd-root a">
-	<DesignBar current="a" name="Direction A: the speaker's journal" />
+<div class="dd-root a" style={typeStyle}>
+	<DesignBar current={variant} name={type.name} />
 
 	<div class="book">
 		<!-- Today -->
@@ -228,11 +234,8 @@
 		--k-restart: light-dark(#4c6a27, #a8c77b);
 		--k-overused: light-dark(#1c6c75, #71c4cd);
 
-		--serif: 'Fraunces', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
-		--sans: 'Source Sans 3', 'Segoe UI', system-ui, sans-serif;
-		--mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-
-		font: 400 1.0625rem/1.55 var(--sans);
+		/* Faces and their tuning come from typeA.ts via the style attribute. */
+		font: 400 var(--body-size)/1.55 var(--sans);
 	}
 
 	.book {
@@ -287,7 +290,7 @@
 
 	.num {
 		font-family: var(--mono);
-		font-variant-numeric: tabular-nums;
+		font-variant-numeric: tabular-nums lining-nums;
 	}
 	kbd {
 		font: 500 0.75rem/1 var(--mono);
@@ -311,8 +314,8 @@
 	}
 	.topic {
 		margin: 1rem 0 1.25rem;
-		font: 360 clamp(2.125rem, 6.2vw, 4.25rem) / 1.06 var(--serif);
-		letter-spacing: -0.018em;
+		font: var(--topic-wght) var(--topic-size) / var(--topic-lh) var(--display);
+		letter-spacing: var(--topic-track);
 		text-wrap: balance;
 		hyphens: manual;
 	}
@@ -377,7 +380,7 @@
 		margin-bottom: 0.35rem;
 	}
 	.note-title {
-		font: italic 450 1.375rem/1.2 var(--serif);
+		font: italic var(--note-wght) 1.375rem/1.2 var(--serif);
 		margin-bottom: 0.4rem;
 	}
 	.note-body {
@@ -551,7 +554,7 @@
 		color: var(--ink-2);
 	}
 	.transcript {
-		font: 400 1.1875rem/1.85 var(--serif);
+		font: 400 var(--text-size) / var(--text-lh) var(--serif);
 		text-wrap: pretty;
 	}
 	.ref {
