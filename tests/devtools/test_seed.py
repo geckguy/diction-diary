@@ -172,3 +172,27 @@ def test_days_only_for_seed(tmp_path):
     cfg, _ = _config(tmp_path)
     with pytest.raises(SystemExit):
         main(["process", "a.wav", "--days", "3", "--config", str(cfg)])
+
+
+def test_seed_without_config_fails_and_creates_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config.toml").write_text('data_dir = "data"\n')
+    with pytest.raises(SystemExit) as e:
+        main(["seed"])
+    assert e.value.code == 1
+    assert "--config" in capsys.readouterr().err
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["config.toml"]
+
+
+@pytest.mark.parametrize("data_dir", ["data", "./data", "{cwd}/data"])
+def test_seed_refuses_default_data_dir(tmp_path, monkeypatch, capsys, data_dir):
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    cfg = tmp_path / "scratch.toml"
+    cfg.write_text(f'data_dir = "{data_dir.format(cwd=work)}"\n')
+    with pytest.raises(SystemExit) as e:
+        main(["seed", "--config", str(cfg)])
+    assert e.value.code == 1
+    assert "default data_dir" in capsys.readouterr().err
+    assert list(work.iterdir()) == []

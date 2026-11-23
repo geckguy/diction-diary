@@ -2,12 +2,12 @@
 
     diction-diary [serve] [--config PATH] [--dev-fakes]
     diction-diary process AUDIO [--topic ID] [--config PATH] [--dev-fakes]
-    diction-diary seed [--days N] [--config PATH]
+    diction-diary seed --config PATH [--days N]
 
 `process` runs one recording through the pipeline synchronously and prints the
 review and the seconds spent in each stage. `seed` fills an empty database in
-the configured data_dir with made-up history (for working on the screens) and
-refuses when it already has sessions.
+the data_dir of the required --config with made-up history (for working on the
+screens). It refuses the default ./data and any database that has sessions.
 """
 
 import argparse
@@ -23,6 +23,7 @@ from diction_diary.config import ConfigError, load_config
 
 DB_NAME = "diction.db"
 DEFAULT_CONFIG = Path("config.toml")
+DEFAULT_DATA_DIR = Path("data")  # config.Config.data_dir
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -143,6 +144,9 @@ def main(argv: list[str] | None = None) -> None:
     from diction_diary.worker.pipeline import Pipeline
     from diction_diary.worker.queue import Worker
 
+    if args.command == "seed" and args.config is None:
+        # Never fall back to ./config.toml: its data_dir is the real diary.
+        _fail("seed needs --config PATH naming a scratch data_dir")
     try:
         config = load_config(config_path(args.config))
     except ConfigError as e:
@@ -209,6 +213,12 @@ def _seed(config, days: int) -> None:
     from diction_diary.topics.bank import load_bank
 
     data_dir = config.data_dir.resolve()
+    if config.data_dir == DEFAULT_DATA_DIR or data_dir == DEFAULT_DATA_DIR.resolve():
+        # Checked before anything is created, connected or migrated.
+        _fail(
+            f"refusing to seed {data_dir}: it is the default data_dir, where the "
+            "real diary lives; point --config at a scratch data_dir"
+        )
     try:
         data_dir.mkdir(parents=True, exist_ok=True)
         conn = connect(data_dir / DB_NAME)
