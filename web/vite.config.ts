@@ -4,8 +4,11 @@ import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 
-// The backend (Robyn) listens here; it is the port in config.toml (default 8765).
-const BACKEND = 'http://127.0.0.1:8765';
+// The backend (Robyn) listens here. `serve` has no --port flag: the port comes from
+// config.toml. `make dev` (scripts/dev.sh) reads the `port = N` line of the --config
+// file it is given, or of ./config.toml, and exports it as DD_PORT; without such a
+// line DD_PORT is unset and this falls back to the backend's default, 8765.
+const BACKEND = `http://127.0.0.1:${process.env.DD_PORT ?? '8765'}`;
 
 export default defineConfig({
 	plugins: [
