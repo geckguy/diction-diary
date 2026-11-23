@@ -201,6 +201,9 @@ class CrisperTurboTranscriber:
         with self._lock:
             if self._model is not None:
                 return
+            # A new attempt: health must stop showing the last one's error at
+            # once, not only after the cache check (Decision 3's reload).
+            self._set("checking")
 
             def report(fraction: float | None) -> None:
                 self._set("downloading", fraction)

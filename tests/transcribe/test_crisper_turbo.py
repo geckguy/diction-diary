@@ -108,6 +108,34 @@ def test_load_failure_moves_to_error_and_keeps_the_reason():
     assert t.loads == 1  # transcribe never starts a load of its own
 
 
+def test_retry_after_error_reports_checking_at_once():
+    """A reload (POST /api/model/load) must not keep reporting the old error."""
+    t = Stub(fail_load=True)
+    with pytest.raises(TranscriberError):
+        t.ensure_model()
+    assert t.status().state == "error"
+
+    t.fail_load = False
+    states = []
+    real = t._cached_snapshot
+
+    def cached():
+        states.append(t.status().state)
+        return real()
+
+    t._cached_snapshot = cached
+    t.ensure_model()
+    assert states == ["checking"]
+    assert t.status().state == "ready"
+
+
+def test_loaded_model_keeps_ready_on_ensure():
+    t = Stub()
+    t.ensure_model()
+    t.ensure_model()
+    assert t.status().state == "ready"
+
+
 def test_transcribe_before_any_load_raises():
     t = Stub()
     with pytest.raises(TranscriberError, match="not loaded"):
