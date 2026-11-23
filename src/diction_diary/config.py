@@ -30,6 +30,7 @@ class Config:
 _TOML_TYPES = {str: str, int: int, Path: str}
 
 _EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORTS = _EFFORTS
 
 
 def load_config(path: Path | None) -> Config:

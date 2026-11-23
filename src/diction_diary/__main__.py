@@ -112,6 +112,7 @@ def main(argv: list[str] | None = None) -> None:
         _fail("AUDIO and --topic are only for `process`")
 
     from diction_diary.app import AppDeps, build_app
+    from diction_diary.settings import SettingsService
     from diction_diary.store.db import connect, migrate
     from diction_diary.store.repo import Repo
     from diction_diary.topics.bank import load_bank
@@ -142,6 +143,9 @@ def main(argv: list[str] | None = None) -> None:
     except (OSError, sqlite3.Error) as e:
         _fail(f"cannot open the database in {config.data_dir}: {e}")
     repo = Repo(conn)
+    # Stored settings override config.toml; the coach gets them before any review.
+    settings = SettingsService(repo, config)
+    settings.apply_to(coach)
     today = TodayService(repo, bank, local_today)
     pipeline = Pipeline(
         repo, transcriber, coach, {t.id: t for t in bank}, config, local_today
@@ -161,6 +165,7 @@ def main(argv: list[str] | None = None) -> None:
         worker=Worker(pipeline),
         transcriber=transcriber,
         coach=coach,
+        settings=settings,
     )
     app = build_app(deps)
     if app.is_port_in_use(config.port):

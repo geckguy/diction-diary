@@ -10,6 +10,7 @@ from pathlib import Path
 from diction_diary.api.serialize import to_json
 from diction_diary.health import check_health
 from diction_diary.models import SessionStatus
+from diction_diary.settings import SettingsError, settings_payload
 
 NOT_FOUND = {"error": "not_found"}
 SAFE_METHODS = frozenset({"GET", "HEAD"})
@@ -35,10 +36,13 @@ EXT_TYPES = {"webm": "audio/webm", "mp4": "audio/mp4", "m4a": "audio/mp4",
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str) -> None:
-        super().__init__(f"{status} {code}")
+    """`field`, when set, names the request field at fault (sent as "field")."""
+
+    def __init__(self, status: int, code: str, field: str | None = None) -> None:
+        super().__init__(f"{status} {code}" + (f" {field}" if field else ""))
         self.status = status
         self.code = code
+        self.field = field
 
 
 def audio_ext(content_type: str | None, filename: str) -> str | None:
@@ -221,6 +225,28 @@ def notebook(deps) -> dict:
             ],
         }
     )
+
+
+# Settings
+
+
+def get_settings(deps) -> dict:
+    return settings_payload(deps.settings)
+
+
+def put_settings(deps, body: str) -> dict:
+    """PUT /api/settings: any subset of the settings keys, as a JSON object."""
+    try:
+        patch = json.loads(body)
+    except (TypeError, ValueError):
+        raise ApiError(400, "bad_json") from None
+    if not isinstance(patch, dict):
+        raise ApiError(400, "bad_json")
+    try:
+        deps.settings.update(patch)
+    except SettingsError as e:
+        raise ApiError(400, e.code, field=e.field) from None
+    return settings_payload(deps.settings)
 
 
 # Debug handlers, registered only with --dev-fakes.

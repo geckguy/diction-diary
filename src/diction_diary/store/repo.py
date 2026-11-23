@@ -462,3 +462,19 @@ class Repo:
                 "SELECT id, session_id, created_at FROM notebook_versions ORDER BY id"
             ).fetchall()
         return [(r[0], r[1], datetime.fromisoformat(r[2])) for r in rows]
+
+    # Settings
+
+    def get_settings(self) -> dict[str, object]:
+        with self._lock:
+            rows = self.conn.execute("SELECT key, value FROM settings").fetchall()
+        return {r["key"]: json.loads(r["value"]) for r in rows}
+
+    def put_settings(self, values: dict[str, object]) -> None:
+        """Store every value in one commit, replacing any stored under the same key."""
+        with self._write():
+            self.conn.executemany(
+                "INSERT INTO settings (key, value) VALUES (?, ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [(k, json.dumps(v)) for k, v in values.items()],
+            )

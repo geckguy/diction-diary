@@ -12,6 +12,9 @@ from diction_diary.api.handlers import ApiError
 
 log = logging.getLogger(__name__)
 
+# Non-`text/` types that are text, so they carry a charset.
+_TEXT_TYPES = frozenset({"application/javascript"})
+
 
 def _json(status: int, body) -> Response:
     return Response(status, {"Content-Type": "application/json"}, json.dumps(body))
@@ -26,7 +29,10 @@ def _safe(fn):
         try:
             out = fn(request)
         except ApiError as e:
-            return _json(e.status, {"error": e.code})
+            body = {"error": e.code}
+            if e.field is not None:
+                body["field"] = e.field
+            return _json(e.status, body)
         except Exception:
             log.exception("%s %s failed", request.method, request.url.path)
             return _json(500, {"error": "internal"})
@@ -106,6 +112,18 @@ def register(app: Robyn, deps) -> None:
     def notebook(request: Request):
         return handlers.notebook(deps)
 
+    if deps.settings is not None:
+
+        @app.get("/api/settings")
+        @_safe
+        def get_settings(request: Request):
+            return handlers.get_settings(deps)
+
+        @app.put("/api/settings")
+        @_safe
+        def put_settings(request: Request):
+            return handlers.put_settings(deps, request.body)
+
     if deps.dev_fakes:
 
         @app.post("/api/_debug/upload-size")
@@ -119,23 +137,25 @@ def register(app: Robyn, deps) -> None:
         def worker_alive(request: Request):
             return handlers.worker_alive(deps.worker)
 
-    @app.get("/api/*rest")
-    def api_not_found_get(request: Request):
+    # Unknown /api paths get a JSON 404 for every method, never the SPA page.
+    def api_not_found(request: Request):
         return _json(404, handlers.NOT_FOUND)
 
-    @app.post("/api/*rest")
-    def api_not_found_post(request: Request):
-        return _json(404, handlers.NOT_FOUND)
+    app.get("/api")(api_not_found)  # Robyn normalizes "/api/" to "/api"
+    for method in (app.get, app.post, app.put, app.patch, app.delete):
+        method("/api/*rest")(api_not_found)
 
     def web(path: str) -> Response:
         file = handlers.resolve_web_file(deps.config.web_dir, path)
         if not file.is_file():
             return Response(
                 404,
-                {"Content-Type": "text/plain"},
+                {"Content-Type": "text/plain; charset=utf-8"},
                 f"Web UI not built: {file} is missing. Run `pnpm build` in web/.",
             )
         kind = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+        if kind.startswith("text/") or kind in _TEXT_TYPES:
+            kind += "; charset=utf-8"
         return Response(200, {"Content-Type": kind}, file.read_bytes())
 
     @app.get("/")

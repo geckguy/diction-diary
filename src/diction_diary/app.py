@@ -13,6 +13,7 @@ from diction_diary.coach.base import CoachProvider
 from diction_diary.config import Config
 from diction_diary.health import LoginProbe, SkippedLoginProbe
 from diction_diary.models import ModelStatus
+from diction_diary.settings import SettingsService
 from diction_diary.store.repo import Repo
 from diction_diary.topics.today import TodayService
 from diction_diary.transcribe.base import Transcriber
@@ -35,6 +36,8 @@ class AppDeps:
     worker: Worker | None = None
     transcriber: Transcriber | None = None
     coach: CoachProvider | None = None
+    # GET/PUT /api/settings are registered only with one.
+    settings: SettingsService | None = None
 
 
 def _robyn_config() -> RobynConfig:
