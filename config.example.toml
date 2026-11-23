@@ -14,6 +14,8 @@ transcriber = "crisper_turbo"
 provider = "claude_code"
 # Model the coach provider uses.
 model = "opus"
+# Coach reasoning effort: low, medium, high, xhigh or max.
+effort = "medium"
 # Preparation time before recording, in seconds.
 prep_seconds = 300
 # Shortest recording accepted, in seconds.

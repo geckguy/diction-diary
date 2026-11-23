@@ -18,6 +18,7 @@ class Config:
     transcriber: str = "crisper_turbo"
     provider: str = "claude_code"
     model: str = "opus"
+    effort: str = "medium"
     prep_seconds: int = 300
     min_record_seconds: int = 60
     target_record_seconds: int = 120
@@ -27,6 +28,8 @@ class Config:
 
 
 _TOML_TYPES = {str: str, int: int, Path: str}
+
+_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 def load_config(path: Path | None) -> Config:
@@ -48,5 +51,9 @@ def load_config(path: Path | None) -> Config:
         expected = _TOML_TYPES[types[key]]
         if isinstance(value, bool) or not isinstance(value, expected):
             raise ConfigError(f"config key {key!r} must be {expected.__name__}")
+        if key == "effort" and value not in _EFFORTS:
+            raise ConfigError(
+                f"config key 'effort' must be one of {', '.join(_EFFORTS)}; got {value!r}"
+            )
         overrides[key] = Path(value) if types[key] is Path else value
     return replace(Config(), **overrides)

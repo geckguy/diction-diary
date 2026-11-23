@@ -10,6 +10,7 @@ be a bare model call, not a copy of the user's coding agent:
 - `--strict-mcp-config`      no MCP servers (none are passed via --mcp-config)
 - `--disable-slash-commands` no skills or commands
 - `--system-prompt <line>`   replaces the coding-agent system prompt
+- `--effort <level>`         sets the reasoning effort (default medium, from config)
 - cwd is the system temp dir, so no project CLAUDE.md is picked up
 `--bare` is never used: it ignores the OAuth login and needs an API key.
 
@@ -109,11 +110,13 @@ class ClaudeCodeProvider:
     def __init__(
         self,
         model: str = "opus",
+        effort: str = "medium",
         timeout_s: int = 180,
         binary: str = "claude",
         runner: Callable[..., Any] = subprocess.run,
     ) -> None:
         self.model = model
+        self.effort = effort
         self.timeout_s = timeout_s
         self.binary = binary
         self._runner = runner
@@ -124,6 +127,8 @@ class ClaudeCodeProvider:
             "-p",
             "--model",
             self.model,
+            "--effort",
+            self.effort,
             "--output-format",
             "json",
             "--json-schema",

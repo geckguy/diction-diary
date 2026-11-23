@@ -69,7 +69,9 @@ def make_coach(config, dev_fakes: bool):
     from diction_diary.coach.claude_code import ClaudeCodeProvider
 
     return ClaudeCodeProvider(
-        model=config.model, timeout_s=config.coach_timeout_seconds
+        model=config.model,
+        effort=config.effort,
+        timeout_s=config.coach_timeout_seconds,
     )
 
 

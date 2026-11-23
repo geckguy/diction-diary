@@ -68,6 +68,7 @@ def test_command_shape():
     assert cmd[:2] == ["claude", "-p"]
     i = cmd.index("--model")
     assert cmd[i : i + 2] == ["--model", "opus"]
+    assert cmd[i + 2 : i + 4] == ["--effort", "medium"]
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == {"type": "object"}
     assert "--no-session-persistence" in cmd
     i = cmd.index("--output-format")
@@ -86,6 +87,11 @@ def test_command_uses_binary_and_model():
     cmd = ClaudeCodeProvider(model="sonnet", binary="/opt/claude").build_command({})
     assert cmd[0] == "/opt/claude"
     assert cmd[cmd.index("--model") + 1] == "sonnet"
+
+
+def test_command_passes_custom_effort():
+    cmd = ClaudeCodeProvider(effort="max").build_command({})
+    assert cmd[cmd.index("--effort") + 1] == "max"
 
 
 def test_prompt_sent_on_stdin():

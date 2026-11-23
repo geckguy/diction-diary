@@ -14,6 +14,7 @@ def test_defaults_when_no_file():
         "claude_code",
         "opus",
     )
+    assert c.effort == "medium"
     assert (
         c.prep_seconds,
         c.min_record_seconds,
@@ -29,6 +30,19 @@ def test_file_overrides(tmp_path):
     p.write_text('port = 9000\nmodel = "sonnet"\n')
     c = load_config(p)
     assert c.port == 9000 and c.model == "sonnet" and c.host == "127.0.0.1"
+
+
+def test_effort_override(tmp_path):
+    p = tmp_path / "config.toml"
+    p.write_text('effort = "xhigh"\n')
+    assert load_config(p).effort == "xhigh"
+
+
+def test_invalid_effort_rejected(tmp_path):
+    p = tmp_path / "config.toml"
+    p.write_text('effort = "extreme"\n')
+    with pytest.raises(ConfigError, match="effort"):
+        load_config(p)
 
 
 def test_unknown_key_rejected(tmp_path):

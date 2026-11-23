@@ -121,9 +121,12 @@ def test_process_reports_coach_pending(clip, cfg, monkeypatch, capsys):
 
 def test_make_coach_selection():
     assert isinstance(make_coach(Config(), dev_fakes=True), FakeCoachProvider)
-    c = make_coach(Config(model="sonnet", coach_timeout_seconds=90), dev_fakes=False)
+    c = make_coach(
+        Config(model="sonnet", effort="high", coach_timeout_seconds=90),
+        dev_fakes=False,
+    )
     assert isinstance(c, ClaudeCodeProvider)
-    assert (c.model, c.timeout_s) == ("sonnet", 90)
+    assert (c.model, c.effort, c.timeout_s) == ("sonnet", "high", 90)
     with pytest.raises(ConfigError, match="provider"):
         make_coach(Config(provider="nope"), dev_fakes=False)
 
