@@ -102,7 +102,7 @@ export function next(s: FlowState, e: FlowEvent, limits: Limits): FlowState {
 			return s; // the page moves on to the session
 		case 'MIC_LOST':
 			if (s.phase !== 'recording') return s;
-			return e.captured ? { ...s, phase: 'review' } : initial(limits, false);
+			return e.captured ? stopped(s, limits) : initial(limits, false);
 		case 'UPLOAD_FAIL':
 			return s.phase === 'uploading' ? { ...s, phase: 'upload_failed', error: e.error } : s;
 	}

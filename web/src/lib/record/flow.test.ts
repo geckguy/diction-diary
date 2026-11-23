@@ -98,11 +98,16 @@ test('UPLOAD_FAIL keeps phase upload_failed and SUBMIT retries', () => {
 	expect(run(s, { type: 'UPLOAD_FAIL', error: 'x' }, { type: 'REDO' }).phase).toBe('ready');
 });
 
-test('MIC_LOST keeps a take with audio for review, and drops one without', () => {
+test('MIC_LOST follows the short-take rule with audio, and drops a take without', () => {
 	const rec = run(initial(limits, false), { type: 'SPEAK' }, tick(3), tick(8));
+	// The normal STOP rule: under short_warning_seconds is short, otherwise review.
 	expect(run(rec, { type: 'MIC_LOST', captured: true })).toMatchObject({
-		phase: 'review',
+		phase: 'short',
 		elapsed: 8
+	});
+	expect(run(rec, tick(12), { type: 'MIC_LOST', captured: true })).toMatchObject({
+		phase: 'review',
+		elapsed: 20
 	});
 	expect(run(rec, { type: 'MIC_LOST', captured: false })).toEqual(initial(limits, false));
 	const review = run(rec, { type: 'STOP' });

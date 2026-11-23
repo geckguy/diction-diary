@@ -441,6 +441,21 @@ test('a mic lost mid-take keeps what was captured and goes to review', async () 
 	expect(goto).toHaveBeenCalledExactlyOnceWith('/sessions/42');
 });
 
+test('a mic lost under the short-take limit offers Submit anyway', async () => {
+	render(Page);
+	await startRecording();
+	await vi.advanceTimersByTimeAsync(8_000);
+	streams[0].tracks[0].end();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.getByText('The microphone stopped during the recording.')).toBeInTheDocument();
+	expect(screen.getByText(/under 0:20/)).toBeInTheDocument();
+	expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+	await fireEvent.click(button('Submit anyway'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(await (uploads[0].get('audio') as File).text()).toBe('take-bytes');
+	expect(goto).toHaveBeenCalledExactlyOnceWith('/sessions/42');
+});
+
 test('a mic lost before anything came through goes back to ready, and the mic can be retried', async () => {
 	FakeMediaRecorder.bytes = '';
 	render(Page);
