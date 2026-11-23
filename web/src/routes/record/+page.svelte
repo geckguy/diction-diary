@@ -5,7 +5,8 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, getSession, getSettings, getToday, uploadSession } from '#lib/api.ts';
-	import { NETWORK_ERROR } from '#lib/health.svelte.ts';
+	import HealthPanel from '#lib/components/HealthPanel.svelte';
+	import { createHealth, NETWORK_ERROR } from '#lib/health.svelte.ts';
 	import {
 		initial,
 		keyEvent,
@@ -14,7 +15,7 @@
 		type FlowState,
 		type Limits
 	} from '#lib/record/flow.ts';
-	import { createRecorder } from '#lib/record/recorder.svelte.ts';
+	import { createRecorder, MIC_ENDED } from '#lib/record/recorder.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import LevelRing from '#lib/ui/LevelRing.svelte';
 	import TimerArc from '#lib/ui/TimerArc.svelte';
@@ -26,15 +27,19 @@
 	/** What the browser reported when the microphone would not open. */
 	const MIC_ERROR: Record<string, string> = {
 		NotFoundError: 'No microphone was found.',
-		NotReadableError: 'The browser could not read from the microphone.'
+		NotReadableError: 'The browser could not read from the microphone.',
+		[MIC_ENDED]: 'The microphone stopped.'
 	};
+	const MIC_STOPPED_TAKE = 'The microphone stopped during the recording.';
 
 	const params = page.url.searchParams;
 	const withPrep = params.get('prep') === '1';
 	const parentParam = params.get('parent');
 	const parentId = parentParam !== null && /^\d+$/.test(parentParam) ? Number(parentParam) : null;
 
-	const recorder = createRecorder();
+	// Recording waits for the health checks (Decision 2), as on Today.
+	const health = createHealth();
+	const recorder = createRecorder(undefined, { onlost: micLost });
 	const motion = reducedMotion();
 
 	let limits = $state<Limits | null>(null);
@@ -43,6 +48,10 @@
 	let loadError = $state<string | null>(null);
 	let flow = $state<FlowState | null>(null);
 	let notes = $state('');
+	/** Set when the microphone stopped during a take. */
+	let notice = $state<string | null>(null);
+	/** True while a take cut short by the microphone is being collected. */
+	let losing = false;
 
 	/** The finished take; kept through a failed upload so it can be sent again. */
 	let blob: Blob | null = null;
@@ -116,13 +125,24 @@
 
 	function dispatch(e: FlowEvent) {
 		if (flow === null || limits === null) return;
-		// Nothing starts without a working microphone.
-		if (e.type === 'SPEAK' && recorder.mic !== 'ready') return;
+		if (losing && e.type !== 'MIC_LOST') return;
+		// Nothing starts without a working microphone and passing health checks. A take
+		// already under way is never stopped by a health change.
+		if (e.type === 'SPEAK' && (recorder.mic !== 'ready' || !health.canRecord)) return;
+		if (e.type === 'PREP' && !health.canRecord) return;
+		if (e.type === 'SPEAK' || e.type === 'PREP' || e.type === 'REDO') notice = null;
 		const prev = flow.phase;
 		const s = next(flow, e, limits);
 		if (s === flow) return;
 		flow = s;
 		const now = s.phase;
+
+		// Prep that runs out while recording is off goes back to ready.
+		if (now === 'countdown' && prev === 'prep' && !health.canRecord) {
+			flow = initial(limits, false);
+			notes = '';
+			return;
+		}
 
 		if (now === 'countdown' && prev !== 'countdown') notes = '';
 
@@ -135,8 +155,8 @@
 			recorder.start();
 		}
 
-		// STOP, or a TICK that reached max.
-		if (prev === 'recording' && (now === 'review' || now === 'short')) {
+		// STOP, or a TICK that reached max. (MIC_LOST collects its own take.)
+		if (prev === 'recording' && (now === 'review' || now === 'short') && e.type !== 'MIC_LOST') {
 			const n = takeNo;
 			pending = recorder.stop().then((b) => {
 				if (n === takeNo && !gone) {
@@ -155,6 +175,32 @@
 		}
 
 		if (now === 'uploading' && prev !== 'uploading') upload();
+	}
+
+	/** The input ended by itself. During a take, keep what came through. */
+	function micLost() {
+		if (flow?.phase !== 'recording') return;
+		notice = MIC_STOPPED_TAKE;
+		losing = true;
+		const n = takeNo;
+		pending = recorder.stop().then((b) => {
+			losing = false;
+			if (n !== takeNo || gone) return b;
+			const captured = b.size > 0;
+			if (captured) {
+				blob = b;
+				audioUrl = URL.createObjectURL(b);
+			} else {
+				dropTake();
+			}
+			dispatch({ type: 'MIC_LOST', captured });
+			return b;
+		});
+	}
+
+	function retryMic() {
+		notice = null;
+		recorder.open();
 	}
 
 	async function upload() {
@@ -203,7 +249,13 @@
 		return () => clearInterval(id);
 	});
 
+	/** Any user action lets a context that autoplay rules suspended start. */
+	function onclick() {
+		recorder.resume();
+	}
+
 	function onkeydown(e: KeyboardEvent) {
+		recorder.resume();
 		if (flow === null || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
 		const ev = keyEvent(flow.phase, e.key, e.target);
 		if (ev === null) return;
@@ -213,6 +265,10 @@
 
 	const phase = $derived(flow?.phase ?? null);
 	const micReady = $derived(recorder.mic === 'ready');
+	const canStart = $derived(micReady && health.canRecord);
+	/** The health panel shows only before a take starts. */
+	const idle = $derived(phase === 'ready' || phase === 'prep');
+	const showPanel = $derived(idle && health.report !== null && !health.canRecord);
 	const silent = $derived(micReady && recorder.silentFor >= SILENT_AFTER);
 	/** The ring reads in decibels: -60 dBFS is empty, 0 dBFS is full. */
 	const ringLevel = $derived(
@@ -220,7 +276,7 @@
 	);
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onclick} />
 
 <svelte:head>
 	<title>Record · Diction Diary</title>
@@ -241,6 +297,34 @@
 			{#if parentId !== null}<p class="kicker">Try again</p>{/if}
 			{#if prompt !== null}<h1 class="topic">{prompt}</h1>{/if}
 
+			{#if idle && health.error !== null}
+				<p class="note" role="alert">
+					{health.error === NETWORK_ERROR
+						? 'Could not reach the server.'
+						: `The server could not check health: ${health.error}`}
+				</p>
+			{/if}
+			{#if showPanel && health.report !== null}
+				<section class="gate" aria-labelledby="getting-ready">
+					<h2 id="getting-ready" class="gate-title">Getting ready</h2>
+					<p class="text-ink-2">Recording is off until these checks pass.</p>
+					<HealthPanel
+						report={health.report}
+						modelState={health.modelState}
+						onretrymodel={() => health.retryModel()}
+					/>
+					{#if health.modelRetryError !== null && health.modelState === 'error'}
+						<p class="note">Could not restart the model load: {health.modelRetryError}</p>
+					{/if}
+				</section>
+			{/if}
+			{#if idle && (health.error !== null || showPanel)}
+				<Button onclick={() => health.recheck()}>Re-check</Button>
+			{/if}
+
+			{#if notice !== null}
+				<p class="note" role="alert">{notice}</p>
+			{/if}
 			{#if recorder.mic === 'blocked'}
 				<p class="note" role="alert">
 					Microphone access is blocked for this page. Allow it in the browser’s site settings, then
@@ -251,9 +335,12 @@
 			{:else if recorder.mic === 'requesting'}
 				<p class="text-ink-2" role="status">Waiting for the microphone…</p>
 			{:else if recorder.mic === 'error'}
-				<p class="note" role="alert">
-					{MIC_ERROR[recorder.error ?? ''] ?? 'Could not open the microphone.'}
-				</p>
+				{#if notice === null}
+					<p class="note" role="alert">
+						{MIC_ERROR[recorder.error ?? ''] ?? 'Could not open the microphone.'}
+					</p>
+				{/if}
+				{#if idle}<Button onclick={retryMic}>Try the microphone again</Button>{/if}
 			{:else if silent}
 				<p class="note" role="status">No sound from the microphone for 3 seconds</p>
 			{/if}
@@ -268,7 +355,7 @@
 					<textarea bind:value={notes} rows="6"></textarea>
 				</label>
 				<div class="actions">
-					<Button variant="primary" onclick={() => dispatch({ type: 'SPEAK' })} disabled={!micReady}
+					<Button variant="primary" onclick={() => dispatch({ type: 'SPEAK' })} disabled={!canStart}
 						>Start speaking</Button
 					>
 				</div>
@@ -309,15 +396,17 @@
 							variant="primary"
 							recording
 							onclick={() => dispatch({ type: 'SPEAK' })}
-							disabled={!micReady}>Start recording</Button
+							disabled={!canStart}>Start recording</Button
 						>
 						{#if limits.prep_seconds > 0}
-							<Button variant="quiet" onclick={() => dispatch({ type: 'PREP' })}
-								>Prep first ({mmss(limits.prep_seconds)})</Button
+							<Button
+								variant="quiet"
+								onclick={() => dispatch({ type: 'PREP' })}
+								disabled={!health.canRecord}>Prep first ({mmss(limits.prep_seconds)})</Button
 							>
 						{/if}
 					</div>
-					{#if micReady}<p class="hint"><kbd>Space</kbd> to start</p>{/if}
+					{#if canStart}<p class="hint"><kbd>Space</kbd> to start</p>{/if}
 				{/if}
 			{:else}
 				<!-- review, short, uploading, upload_failed: the take is done -->
@@ -380,6 +469,19 @@
 		text-align: center;
 		gap: var(--space-4);
 		padding: var(--space-6) 0 var(--space-7);
+	}
+	.gate {
+		display: grid;
+		gap: var(--space-3);
+		width: min(100%, var(--measure));
+		text-align: left;
+	}
+	.gate-title {
+		margin: 0;
+		font: 400 var(--step-3) / var(--leading-tight) var(--face-display);
+	}
+	.gate p {
+		margin: 0;
 	}
 	.kicker {
 		margin: 0;

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { SessionDetail, Settings, TodayView, Topic } from '#lib/api.ts';
+import type { HealthCheck, SessionDetail, Settings, TodayView, Topic } from '#lib/api.ts';
 import { FakeAudioContext, FakeMediaRecorder, FakeStream } from '#lib/record/fakes.ts';
 import Page from './+page.svelte';
 
@@ -52,18 +52,34 @@ const parent: SessionDetail = {
 	review: null
 };
 
+const ok = (name: string, detail: string): HealthCheck => ({ name, ok: true, detail, fix: null });
+const allGood = [
+	ok('ffmpeg', '/bin/ffmpeg'),
+	ok('claude_installed', '/bin/claude'),
+	ok('claude_login', 'logged in'),
+	ok('transcriber_model', 'ready'),
+	ok('data_dir', 'data')
+];
+const downloading = allGood.map((c) =>
+	c.name === 'transcriber_model'
+		? { ...c, ok: false, detail: 'downloading 42%', fix: 'Wait for the download.' }
+		: c
+);
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 let fetch: ReturnType<typeof vi.fn>;
 let uploads: FormData[];
 let uploadReplies: (() => Response)[];
 let settingsFail: boolean;
+let health: HealthCheck[];
 let streams: FakeStream[];
 let getUserMedia: ReturnType<typeof vi.fn>;
 
 function stubServer() {
 	fetch = vi.fn(async (url: string, init?: RequestInit) => {
 		const path = url.split('?', 1)[0];
+		if (path === '/api/health') return json({ ok: health.every((c) => c.ok), checks: health });
 		if (path === '/api/settings') {
 			if (settingsFail) return json({ error: 'internal' }, 500);
 			return json({
@@ -128,6 +144,7 @@ beforeEach(() => {
 	uploads = [];
 	uploadReplies = [];
 	settingsFail = false;
+	health = allGood;
 	FakeMediaRecorder.reset();
 	FakeAudioContext.reset();
 	stubServer();
@@ -357,4 +374,127 @@ test('a missing parent session says which load failed', async () => {
 	expect(
 		await screen.findByText('Could not load the session to try again: not_found')
 	).toBeInTheDocument();
+});
+
+// The health gate (spec §9, Decision 2)
+
+test('recording waits for health: Start and Space do nothing until the model is ready', async () => {
+	health = downloading;
+	render(Page);
+	expect(await screen.findByText('downloading 42%')).toBeInTheDocument();
+	expect(screen.getByRole('region', { name: 'Health' })).toBeInTheDocument();
+	expect(screen.getByText('Recording is off until these checks pass.')).toBeInTheDocument();
+	expect(button('Start recording')).toBeDisabled();
+	expect(button('Prep first (1:00)')).toBeDisabled();
+	await key(' ');
+	await vi.advanceTimersByTimeAsync(4000);
+	expect(screen.queryByText('Recording')).toBeNull();
+	expect(FakeMediaRecorder.instances).toHaveLength(0);
+
+	health = allGood;
+	await vi.advanceTimersByTimeAsync(3000);
+	expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
+	expect(button('Start recording')).toBeEnabled();
+	await key(' ');
+	await vi.advanceTimersByTimeAsync(3100);
+	expect(screen.getByText('Recording')).toBeInTheDocument();
+});
+
+test('a health change never interrupts a take', async () => {
+	render(Page);
+	await startRecording();
+	health = downloading;
+	await fireEvent.click(document.body); // nothing re-checks health from here but the poll
+	await vi.advanceTimersByTimeAsync(30_000);
+	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
+	await fireEvent.click(button('Stop'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(button('Submit')).toBeInTheDocument();
+});
+
+test('prep that runs out while recording is off goes back to ready', async () => {
+	health = downloading;
+	page.url = new URL('http://127.0.0.1/record?prep=1');
+	render(Page);
+	await screen.findByRole('textbox', { name: /Notes/ });
+	expect(button('Start speaking')).toBeDisabled();
+	await vi.advanceTimersByTimeAsync(64_000);
+	expect(screen.queryByText('Recording')).toBeNull();
+	expect(button('Start recording')).toBeDisabled();
+});
+
+// The microphone going away mid-take
+
+test('a mic lost mid-take keeps what was captured and goes to review', async () => {
+	render(Page);
+	await startRecording();
+	await vi.advanceTimersByTimeAsync(40_000);
+	streams[0].tracks[0].end();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.getByText('The microphone stopped during the recording.')).toBeInTheDocument();
+	expect(screen.queryByText('Recording')).toBeNull();
+	expect(document.querySelector('audio')).toHaveAttribute('src', 'blob:take');
+	await fireEvent.click(button('Submit'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(await (uploads[0].get('audio') as File).text()).toBe('take-bytes');
+	expect(goto).toHaveBeenCalledExactlyOnceWith('/sessions/42');
+});
+
+test('a mic lost before anything came through goes back to ready, and the mic can be retried', async () => {
+	FakeMediaRecorder.bytes = '';
+	render(Page);
+	await startRecording();
+	await vi.advanceTimersByTimeAsync(5_000);
+	FakeMediaRecorder.instances[0].fail();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.getByText('The microphone stopped during the recording.')).toBeInTheDocument();
+	expect(button('Start recording')).toBeDisabled();
+	expect(document.querySelector('audio')).toBeNull();
+	await fireEvent.click(button('Try the microphone again'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(button('Start recording')).toBeEnabled();
+	expect(screen.queryByText('The microphone stopped during the recording.')).toBeNull();
+	expect(streams).toHaveLength(2);
+});
+
+test('a mic lost while waiting to start says so', async () => {
+	render(Page);
+	await screen.findByRole('button', { name: 'Start recording' });
+	streams[0].tracks[0].end();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.getByText('The microphone stopped.')).toBeInTheDocument();
+	expect(button('Start recording')).toBeDisabled();
+});
+
+// Autoplay: a context that starts suspended
+
+test('a suspended audio context resumes on the first click, and the ring goes live', async () => {
+	FakeAudioContext.startState = 'suspended';
+	FakeAudioContext.gesture = false;
+	render(Page);
+	await screen.findByRole('button', { name: 'Start recording' });
+	await vi.advanceTimersByTimeAsync(200);
+	const ring = screen.getByRole('meter', { name: 'Microphone level' });
+	expect(ring).toHaveAttribute('aria-valuenow', '0');
+	FakeAudioContext.level = 0;
+	await vi.advanceTimersByTimeAsync(4000);
+	expect(screen.queryByText('No sound from the microphone for 3 seconds')).toBeNull();
+
+	FakeAudioContext.gesture = true; // the click is the gesture
+	FakeAudioContext.level = 0.2;
+	await fireEvent.click(document.body);
+	await vi.advanceTimersByTimeAsync(100);
+	expect(FakeAudioContext.instances[0].state).toBe('running');
+	expect(Number(ring.getAttribute('aria-valuenow'))).toBeGreaterThan(0);
+});
+
+test('a key press resumes a suspended context too', async () => {
+	FakeAudioContext.startState = 'suspended';
+	FakeAudioContext.gesture = false;
+	render(Page);
+	await screen.findByRole('button', { name: 'Start recording' });
+	FakeAudioContext.gesture = true;
+	await key('Shift');
+	expect(FakeAudioContext.instances[0].state).toBe('running');
 });

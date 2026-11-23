@@ -1,6 +1,9 @@
 // The microphone: permission, a live level, and takes as Blobs. Everything that
 // touches the platform goes through RecorderEnv, so tests run without a browser.
 // No effects here: the page that creates a recorder calls close() when it is done.
+// If the input ends on its own (a device unplugged, the track ended, a recorder
+// error), the mic goes to 'error' with error 'ended' and `onlost` is called; the
+// take so far is kept, and stop() still gives it.
 
 export type MicState = 'idle' | 'requesting' | 'ready' | 'blocked' | 'unsupported' | 'error';
 
@@ -43,7 +46,17 @@ function browserEnv(): RecorderEnv | null {
 	};
 }
 
-export function createRecorder(env?: RecorderEnv) {
+export type RecorderOptions = {
+	/** The input ended by itself, not through close(). */
+	onlost?: () => void;
+};
+
+/** `error` when the input ended by itself. */
+export const MIC_ENDED = 'ended';
+
+type Take = { mr: MediaRecorder; done: Promise<Blob> };
+
+export function createRecorder(env?: RecorderEnv, opts: RecorderOptions = {}) {
 	let mic = $state<MicState>('idle');
 	let level = $state(0);
 	let silentFor = $state(0);
@@ -53,27 +66,46 @@ export function createRecorder(env?: RecorderEnv) {
 	let stream: MediaStream | null = null;
 	let ctx: AudioContext | null = null;
 	let timer: ReturnType<typeof setInterval> | undefined;
-	let recorder: MediaRecorder | null = null;
+	let take: Take | null = null;
 	/** Bumped by close(), so an open() still waiting on permission knows to let go. */
 	let generation = 0;
 
-	function release() {
+	function stopMeter() {
 		clearInterval(timer);
 		timer = undefined;
-		if (recorder && recorder.state !== 'inactive') {
-			try {
-				recorder.stop();
-			} catch {
-				// already stopping
-			}
-		}
-		recorder = null;
-		stream?.getTracks().forEach((t) => t.stop());
-		stream = null;
 		ctx?.close().catch(() => {});
 		ctx = null;
 		level = 0;
 		silentFor = 0;
+	}
+
+	function endTake(t: Take) {
+		if (t.mr.state !== 'inactive') {
+			try {
+				t.mr.stop();
+			} catch {
+				// already stopping
+			}
+		}
+	}
+
+	function release() {
+		stopMeter();
+		if (take) endTake(take);
+		take = null;
+		stream?.getTracks().forEach((t) => t.stop());
+		stream = null;
+	}
+
+	/** The input ended by itself: keep the take, let go of everything else. */
+	function lost(gen: number) {
+		if (gen !== generation || mic !== 'ready') return;
+		stopMeter();
+		stream?.getTracks().forEach((t) => t.stop());
+		stream = null;
+		mic = 'error';
+		error = MIC_ENDED;
+		opts.onlost?.();
 	}
 
 	function meter(e: RecorderEnv, source: MediaStream) {
@@ -100,8 +132,9 @@ export function createRecorder(env?: RecorderEnv) {
 				silentFor = 0;
 			}
 		}, SAMPLE_MS);
-		// Autoplay rules can start a context suspended until the page has a gesture.
-		c.resume?.().catch(() => {});
+		// Autoplay rules can start a context suspended until the page has a gesture;
+		// this works when there was one, and resume() tries again on the next.
+		if (c.state === 'suspended') c.resume().catch(() => {});
 	}
 
 	return {
@@ -146,6 +179,7 @@ export function createRecorder(env?: RecorderEnv) {
 				return;
 			}
 			stream = s;
+			for (const t of s.getTracks()) t.addEventListener?.('ended', () => lost(gen));
 			try {
 				meter(e, s);
 			} catch (err) {
@@ -160,29 +194,37 @@ export function createRecorder(env?: RecorderEnv) {
 		/** Starts a take. Needs `mic` to be 'ready'. */
 		start(): void {
 			const e = env ?? browserEnv();
-			if (!stream || !e?.MediaRecorder) return;
+			if (!stream || !e?.MediaRecorder || mic !== 'ready') return;
 			const MR = e.MediaRecorder;
 			const mimeType = pickMimeType((t) => MR.isTypeSupported(t));
-			recorder = mimeType ? new MR(stream, { mimeType }) : new MR(stream);
+			const mr = mimeType ? new MR(stream, { mimeType }) : new MR(stream);
 			const chunks: Blob[] = [];
-			recorder.ondataavailable = (ev) => {
+			mr.ondataavailable = (ev) => {
 				if (ev.data.size > 0) chunks.push(ev.data);
 			};
-			(recorder as MediaRecorder & { chunks?: Blob[] }).chunks = chunks;
-			recorder.start(1000);
-			ctx?.resume?.().catch(() => {});
+			// Resolves whoever stops the recorder: stop(), or the browser when the input ends.
+			const done = new Promise<Blob>((resolve) => {
+				mr.onstop = () => resolve(new Blob(chunks, { type: mr.mimeType || chunks[0]?.type || '' }));
+			});
+			const gen = generation;
+			mr.onerror = () => lost(gen);
+			take = { mr, done };
+			mr.start(1000);
+			this.resume();
 		},
 
 		/** Ends the take. The Blob carries the type the browser reports, which may be ''. */
 		stop(): Promise<Blob> {
-			const r = recorder as (MediaRecorder & { chunks?: Blob[] }) | null;
-			recorder = null;
-			if (!r || r.state === 'inactive') return Promise.resolve(new Blob([]));
-			const chunks = r.chunks ?? [];
-			return new Promise((resolve) => {
-				r.onstop = () => resolve(new Blob(chunks, { type: r.mimeType || chunks[0]?.type || '' }));
-				r.stop();
-			});
+			const t = take;
+			take = null;
+			if (!t) return Promise.resolve(new Blob([]));
+			endTake(t);
+			return t.done;
+		},
+
+		/** Resumes a context that autoplay rules started suspended. Call on a user action. */
+		resume(): void {
+			if (ctx?.state === 'suspended') ctx.resume().catch(() => {});
 		},
 
 		/** Releases the microphone and the audio context. */

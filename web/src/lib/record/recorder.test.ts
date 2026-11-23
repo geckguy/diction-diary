@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { FakeAudioContext, FakeMediaRecorder, FakeStream } from './fakes.ts';
-import { createRecorder, pickMimeType, type RecorderEnv } from './recorder.svelte.ts';
+import { createRecorder, MIC_ENDED, pickMimeType, type RecorderEnv } from './recorder.svelte.ts';
 
 let clock = 0;
 let streams: FakeStream[] = [];
@@ -194,4 +194,65 @@ test('close while the permission prompt is open releases the stream when it arri
 	await opening;
 	expect(late.tracks[0].stopped).toBe(true);
 	expect(rec.mic).toBe('idle');
+});
+
+test('the track ending mid-take keeps the take and reports the loss once', async () => {
+	const onlost = vi.fn();
+	const rec = createRecorder(env(), { onlost });
+	await rec.open();
+	rec.start();
+	streams[0].tracks[0].end();
+	expect(onlost).toHaveBeenCalledOnce();
+	expect(rec.mic).toBe('error');
+	expect(rec.error).toBe(MIC_ENDED);
+	expect(FakeAudioContext.instances[0].state).toBe('closed');
+	await vi.advanceTimersByTimeAsync(0); // the recorder stops itself
+	const blob = await rec.stop();
+	expect(await blob.text()).toBe('take-bytes');
+	expect(blob.type).toBe('audio/webm;codecs=opus');
+	rec.close();
+	expect(onlost).toHaveBeenCalledOnce();
+});
+
+test('a recorder error is a loss too, and an empty take stays empty', async () => {
+	FakeMediaRecorder.bytes = '';
+	const onlost = vi.fn();
+	const rec = createRecorder(env(), { onlost });
+	await rec.open();
+	rec.start();
+	FakeMediaRecorder.instances[0].fail();
+	expect(onlost).toHaveBeenCalledOnce();
+	expect(rec.mic).toBe('error');
+	expect((await rec.stop()).size).toBe(0);
+});
+
+test('close() is not a loss', async () => {
+	const onlost = vi.fn();
+	const rec = createRecorder(env(), { onlost });
+	await rec.open();
+	rec.start();
+	rec.close();
+	streams[0].tracks[0].end();
+	expect(onlost).not.toHaveBeenCalled();
+	expect(rec.mic).toBe('idle');
+});
+
+test('a suspended context is not silence, and resume() on a user action starts it', async () => {
+	FakeAudioContext.startState = 'suspended';
+	FakeAudioContext.gesture = false;
+	FakeAudioContext.level = 0;
+	const rec = createRecorder(env());
+	await rec.open();
+	expect(rec.mic).toBe('ready');
+	await advance(4000);
+	expect(rec.silentFor).toBe(0);
+	rec.resume(); // no gesture yet: stays suspended
+	expect(FakeAudioContext.instances[0].state).toBe('suspended');
+	FakeAudioContext.gesture = true;
+	FakeAudioContext.level = 0.2;
+	rec.resume();
+	await advance(100);
+	expect(FakeAudioContext.instances[0].state).toBe('running');
+	expect(rec.level).toBeCloseTo(0.2);
+	rec.close();
 });

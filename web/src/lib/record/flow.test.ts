@@ -98,6 +98,17 @@ test('UPLOAD_FAIL keeps phase upload_failed and SUBMIT retries', () => {
 	expect(run(s, { type: 'UPLOAD_FAIL', error: 'x' }, { type: 'REDO' }).phase).toBe('ready');
 });
 
+test('MIC_LOST keeps a take with audio for review, and drops one without', () => {
+	const rec = run(initial(limits, false), { type: 'SPEAK' }, tick(3), tick(8));
+	expect(run(rec, { type: 'MIC_LOST', captured: true })).toMatchObject({
+		phase: 'review',
+		elapsed: 8
+	});
+	expect(run(rec, { type: 'MIC_LOST', captured: false })).toEqual(initial(limits, false));
+	const review = run(rec, { type: 'STOP' });
+	expect(run(review, { type: 'MIC_LOST', captured: true })).toEqual(review);
+});
+
 test('keyEvent ignores keys in textarea/input/select', () => {
 	for (const tag of ['textarea', 'input', 'select']) {
 		const field = document.createElement(tag);

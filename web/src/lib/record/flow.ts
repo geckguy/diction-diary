@@ -36,7 +36,9 @@ export type FlowEvent =
 	| { type: 'SUBMIT' }
 	| { type: 'SUBMIT_ANYWAY' }
 	| { type: 'UPLOAD_OK' }
-	| { type: 'UPLOAD_FAIL'; error: string };
+	| { type: 'UPLOAD_FAIL'; error: string }
+	/** The input ended during a take; `captured` says whether any audio came through. */
+	| { type: 'MIC_LOST'; captured: boolean };
 
 const COUNTDOWN = 3;
 
@@ -98,6 +100,9 @@ export function next(s: FlowState, e: FlowEvent, limits: Limits): FlowState {
 			return s.phase === 'short' ? { ...s, phase: 'uploading', error: null } : s;
 		case 'UPLOAD_OK':
 			return s; // the page moves on to the session
+		case 'MIC_LOST':
+			if (s.phase !== 'recording') return s;
+			return e.captured ? { ...s, phase: 'review' } : initial(limits, false);
 		case 'UPLOAD_FAIL':
 			return s.phase === 'uploading' ? { ...s, phase: 'upload_failed', error: e.error } : s;
 	}
