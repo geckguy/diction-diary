@@ -2,9 +2,12 @@
 
     diction-diary [serve] [--config PATH] [--dev-fakes]
     diction-diary process AUDIO [--topic ID] [--config PATH] [--dev-fakes]
+    diction-diary seed [--days N] [--config PATH]
 
 `process` runs one recording through the pipeline synchronously and prints the
-review and the seconds spent in each stage.
+review and the seconds spent in each stage. `seed` fills an empty database in
+the configured data_dir with made-up history (for working on the screens) and
+refuses when it already has sessions.
 """
 
 import argparse
@@ -24,9 +27,16 @@ DEFAULT_CONFIG = Path("config.toml")
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="diction-diary")
-    p.add_argument("command", nargs="?", default="serve", choices=["serve", "process"])
+    p.add_argument(
+        "command", nargs="?", default="serve", choices=["serve", "process", "seed"]
+    )
     p.add_argument("audio", nargs="?", type=Path, help="process: the recording")
     p.add_argument("--topic", help="process: a topic id (default: today's topic)")
+    p.add_argument(
+        "--days",
+        type=_positive_int,
+        help="seed: days of history to write (default: 42)",
+    )
     p.add_argument(
         "--config",
         type=Path,
@@ -38,6 +48,16 @@ def _parser() -> argparse.ArgumentParser:
         help="use fake transcriber and coach, and expose /api/_debug routes",
     )
     return p
+
+
+def _positive_int(raw: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {raw!r}") from None
+    if not 1 <= value <= 3650:
+        raise argparse.ArgumentTypeError("must be between 1 and 3650")
+    return value
 
 
 def config_path(arg: Path | None) -> Path | None:
@@ -110,6 +130,8 @@ def main(argv: list[str] | None = None) -> None:
             _fail(f"audio file not found: {args.audio}")
     elif args.audio is not None or args.topic is not None:
         _fail("AUDIO and --topic are only for `process`")
+    if args.days is not None and args.command != "seed":
+        _fail("--days is only for `seed`")
 
     from diction_diary.app import AppDeps, build_app
     from diction_diary.settings import SettingsService
@@ -125,6 +147,9 @@ def main(argv: list[str] | None = None) -> None:
         config = load_config(config_path(args.config))
     except ConfigError as e:
         _fail(str(e))
+    if args.command == "seed":
+        _seed(config, args.days or 42)
+        return
     try:
         transcriber = FakeTranscriber() if args.dev_fakes else make_transcriber(config)
         coach = make_coach(config, args.dev_fakes)
@@ -173,6 +198,36 @@ def main(argv: list[str] | None = None) -> None:
         _fail(f"port {config.port} is already in use; set `port` in config.toml")
     _load_in_background(transcriber)
     app.start(host=config.host, port=config.port, _check_port=False)
+
+
+def _seed(config, days: int) -> None:
+    """Seed the configured data_dir, and only that; refuse if it has sessions."""
+    from diction_diary.devtools.seed import SeedRefused, seed_history
+    from diction_diary.memory.notebook import write_notebook_file
+    from diction_diary.store.db import connect, migrate
+    from diction_diary.store.repo import Repo
+    from diction_diary.topics.bank import load_bank
+
+    data_dir = config.data_dir.resolve()
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        conn = connect(data_dir / DB_NAME)
+        migrate(conn)
+    except (OSError, sqlite3.Error) as e:
+        _fail(f"cannot open the database in {data_dir}: {e}")
+    repo = Repo(conn)
+    try:
+        n = seed_history(repo, load_bank(), local_today(), days=days)
+    except SeedRefused:
+        _fail(
+            f"the database in {data_dir} already has sessions; "
+            "seed only an empty data_dir (set data_dir with --config)"
+        )
+    notebook = repo.latest_notebook()
+    if notebook is not None:
+        write_notebook_file(data_dir, notebook)
+    conn.close()
+    print(f"Seeded {n} sessions over {days} days into {data_dir}")
 
 
 def _load_for_process(args, transcriber, bank) -> None:

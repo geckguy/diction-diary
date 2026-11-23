@@ -53,6 +53,30 @@ def _gist(response_json: str) -> str:
     return gist if isinstance(gist, str) else ""
 
 
+def _finding(r: sqlite3.Row) -> Finding:
+    return Finding(
+        kind=r["kind"],
+        term=r["term"],
+        start_idx=r["start_idx"],
+        end_idx=r["end_idx"],
+        source=r["source"],
+        confidence=r["confidence"],
+        verdict=r["verdict"],
+        note=r["note"],
+        id=r["id"],
+    )
+
+
+def _done_since(since: date | None, alias: str = "") -> tuple[str, list]:
+    """A WHERE clause for done sessions dated on or after `since` (any when None)."""
+    where = f" WHERE {alias}status = ?"
+    params: list = [SessionStatus.DONE.value]
+    if since is not None:
+        where += f" AND {alias}date >= ?"
+        params.append(since.isoformat())
+    return where, params
+
+
 class Repo:
     def __init__(self, conn: sqlite3.Connection):
         self.conn = conn
@@ -233,6 +257,12 @@ class Repo:
             by_source.setdefault(r["source"], {})[r["name"]] = r["value"]
         return [(_session(r), metrics.get(r["id"], {})) for r in rows]
 
+    def has_sessions(self) -> bool:
+        """True when any session exists, whatever its status."""
+        with self._lock:
+            row = self.conn.execute("SELECT 1 FROM sessions LIMIT 1").fetchone()
+        return row is not None
+
     def completed_dates(self) -> list[date]:
         with self._lock:
             rows = self.conn.execute(
@@ -262,6 +292,20 @@ class Repo:
             return None
         words = [Word(**w) for w in json.loads(row["words_json"])]
         return Transcript(row["text"], words, row["language"])
+
+    def done_transcript_words(self) -> list[tuple[int, date, list[Word]]]:
+        """(session id, date, words) of every done session, by (date, id). One query."""
+        where, params = _done_since(None, "s.")
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT s.id, s.date, t.words_json FROM transcripts t"
+                f" JOIN sessions s ON s.id = t.session_id{where} ORDER BY s.date, s.id",
+                params,
+            ).fetchall()
+        return [
+            (r[0], date.fromisoformat(r[1]), [Word(**w) for w in json.loads(r[2])])
+            for r in rows
+        ]
 
     # Findings
 
@@ -298,20 +342,22 @@ class Repo:
             rows = self.conn.execute(
                 "SELECT * FROM findings WHERE session_id = ? ORDER BY id", (session_id,)
             ).fetchall()
-        return [
-            Finding(
-                kind=r["kind"],
-                term=r["term"],
-                start_idx=r["start_idx"],
-                end_idx=r["end_idx"],
-                source=r["source"],
-                confidence=r["confidence"],
-                verdict=r["verdict"],
-                note=r["note"],
-                id=r["id"],
-            )
-            for r in rows
-        ]
+        return [_finding(r) for r in rows]
+
+    def done_findings(self, since: date | None) -> dict[int, list[Finding]]:
+        """Findings of done sessions dated on or after `since` (all when None), by
+        session id, each list in id order. One query."""
+        where, params = _done_since(since)
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT * FROM findings"
+                f" WHERE session_id IN (SELECT id FROM sessions{where}) ORDER BY id",
+                params,
+            ).fetchall()
+        out: dict[int, list[Finding]] = {}
+        for r in rows:
+            out.setdefault(r["session_id"], []).append(_finding(r))
+        return out
 
     def set_verdict(self, finding_id: int, verdict: str, note: str | None) -> None:
         with self._write():
@@ -452,6 +498,19 @@ class Repo:
             ).fetchall()
         return [r[0] for r in rows]
 
+    def done_reviews(self) -> list[tuple[int, date, str, str, str]]:
+        """(session id, date, focus title, focus instruction, focus_followed) of the
+        review of every done session, by (date, id)."""
+        where, params = _done_since(None, "s.")
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT s.id, s.date, r.focus_next_title, r.focus_next_instruction,"
+                " r.focus_followed FROM reviews r JOIN sessions s ON s.id = r.session_id"
+                f"{where} ORDER BY s.date, s.id",
+                params,
+            ).fetchall()
+        return [(r[0], date.fromisoformat(r[1]), r[2], r[3], r[4]) for r in rows]
+
     # Suggestions
 
     def save_suggestions(self, session_id: int, pairs: list[tuple[str, str]]) -> None:
@@ -469,6 +528,30 @@ class Repo:
                 (before_session_id,),
             ).fetchall()
         return [(r[0], r[1]) for r in rows]
+
+    def done_suggestions(self, since: date | None) -> list[dict]:
+        """Suggestions made in done sessions dated on or after `since` (all when
+        None), newest first: by session (date, id), then suggestion id, descending.
+        `first_adopted_on` is the adopting session's date, or None."""
+        where, params = _done_since(since, "s.")
+        with self._lock:
+            rows = self.conn.execute(
+                "SELECT x.original, x.suggested, s.date, x.adopted_count, a.date"
+                " FROM suggestions x JOIN sessions s ON s.id = x.session_id"
+                " LEFT JOIN sessions a ON a.id = x.first_adopted_session_id"
+                f"{where} ORDER BY s.date DESC, s.id DESC, x.id DESC",
+                params,
+            ).fetchall()
+        return [
+            {
+                "original": r[0],
+                "suggested": r[1],
+                "suggested_on": date.fromisoformat(r[2]),
+                "adopted_count": r[3],
+                "first_adopted_on": date.fromisoformat(r[4]) if r[4] else None,
+            }
+            for r in rows
+        ]
 
     def record_adoption(self, suggestion_id: int, session_id: int) -> None:
         with self._write():

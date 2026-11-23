@@ -7,9 +7,11 @@ from statistics import fmean
 from diction_diary.analysis.lexicon import phrase
 from diction_diary.models import (
     RUBRIC_DIMENSIONS,
+    Finding,
     SessionStatus,
     TrendDigest,
     WeekStats,
+    counts_as_usage,
 )
 from diction_diary.store.repo import Repo
 
@@ -22,7 +24,7 @@ DIGEST_METRICS = (
     "longest_pause_s",
 ) + tuple(f"rubric_{d}" for d in RUBRIC_DIMENSIONS)
 MAX_WEEKS = 8
-_FOLLOW_SCORE = {"yes": 1.0, "partly": 0.5, "no": 0.0}
+FOLLOW_SCORE = {"yes": 1.0, "partly": 0.5, "no": 0.0}
 
 
 def _week_start(d: date) -> date:
@@ -30,10 +32,8 @@ def _week_start(d: date) -> date:
     return d - timedelta(days=d.weekday())
 
 
-def _counts_as_filler(source: str, kind: str, verdict: str | None) -> bool:
-    if source == "python":
-        return kind == "filler" and verdict == "confirmed"
-    return source == "llm" and kind == "filler" and verdict == "added"
+def _counts_as_filler(f: Finding) -> bool:
+    return f.kind == "filler" and counts_as_usage(f)
 
 
 def build_digest(repo: Repo, today: date) -> TrendDigest | None:
@@ -72,13 +72,13 @@ def build_digest(repo: Repo, today: date) -> TrendDigest | None:
             continue
         for f in repo.get_findings(s.id):
             term = " ".join(phrase(f.term))
-            if term and _counts_as_filler(f.source, f.kind, f.verdict):
+            if term and _counts_as_filler(f):
                 filler_terms.setdefault(term, [0] * len(weeks))[i] += 1
 
     scores = [
-        _FOLLOW_SCORE[v]
+        FOLLOW_SCORE[v]
         for v in repo.focus_followed_verdicts(today)
-        if v in _FOLLOW_SCORE
+        if v in FOLLOW_SCORE
     ]
     return TrendDigest(
         session_count=len(sessions),

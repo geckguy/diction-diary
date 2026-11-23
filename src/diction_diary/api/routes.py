@@ -88,6 +88,11 @@ def register(app: Robyn, deps) -> None:
         def skip_today(request: Request):
             return handlers.skip_today(deps)
 
+        @app.get("/api/stats")
+        @_safe
+        def stats(request: Request):
+            return handlers.stats(deps, request.query_params.get("range", None))
+
     if deps.today is not None and deps.worker is not None:
 
         @app.get("/api/sessions")

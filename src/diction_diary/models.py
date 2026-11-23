@@ -64,6 +64,12 @@ class Finding:
     id: int | None = None
 
 
+def counts_as_usage(f: Finding) -> bool:
+    """Decision 5: a finding counts as a use of its term unless the coach rejected
+    it. Python's confirmed or unreviewed findings and the coach's added ones count."""
+    return f.verdict != "rejected"
+
+
 @dataclass
 class AnalysisResult:
     metrics: dict[str, float]

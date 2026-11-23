@@ -15,6 +15,7 @@ from diction_diary.api.serialize import to_json
 from diction_diary.health import check_health
 from diction_diary.models import RUBRIC_DIMENSIONS, SessionStatus
 from diction_diary.settings import SettingsError, settings_payload
+from diction_diary.stats.build import RANGES, build_stats
 from diction_diary.topics.bank import DOMAINS, FORMATS
 from diction_diary.transcribe.audio import sniff_audio
 
@@ -351,6 +352,13 @@ def list_sessions(deps, params: dict[str, str | None]) -> dict:
         "page": page,
         "per_page": per_page,
     }
+
+
+def stats(deps, raw_range: str | None) -> dict:
+    """GET /api/stats?range=2w|3m|all (default 3m); a bad range -> 400 bad_query."""
+    range_ = _choice_param({"range": raw_range}, "range", RANGES, "3m")
+    bank_by_id = {t.id: t for t in deps.today.bank}
+    return build_stats(deps.repo, bank_by_id, deps.clock(), range_)
 
 
 def notebook_version(deps, version_id: int) -> dict:

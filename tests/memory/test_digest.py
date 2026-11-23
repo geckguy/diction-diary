@@ -106,7 +106,26 @@ def test_filler_terms_aligned_with_weeks(repo):
             Finding("restart", "th-", 6, 6, "llm", verdict="added"),
         ],
     )
-    assert build_digest(repo, D).filler_terms == {"um": [2, 1], "you know": [0, 1]}
+    # One rule (Decision 5): anything not rejected counts, unreviewed "so" too.
+    assert build_digest(repo, D).filler_terms == {
+        "um": [2, 1],
+        "so": [1, 0],
+        "you know": [0, 1],
+    }
+
+
+def test_digest_counts_unreviewed_python_filler(repo):
+    sid = _done(repo, WEEK_B, {"wpm": 1.0})
+    repo.replace_findings(
+        sid,
+        "python",
+        [
+            Finding("filler", "um", 0, 0, "python", "high", verdict=None),
+            Finding("filler", "like", 1, 1, "python", "candidate", verdict=None),
+            Finding("filler", "so", 2, 2, "python", "candidate", verdict="rejected"),
+        ],
+    )
+    assert build_digest(repo, D).filler_terms == {"um": [1], "like": [1]}
 
 
 def test_focus_follow_rate(repo):
