@@ -66,11 +66,12 @@ def build_digest(repo: Repo, today: date) -> TrendDigest | None:
     position = {w.week_start: i for i, w in enumerate(weeks)}
 
     filler_terms: dict[str, list[int]] = {}
+    findings_of = repo.done_findings(None)  # one query, not one per session
     for s in sessions:
         i = position.get(week_of[s.id])
         if i is None:
             continue
-        for f in repo.get_findings(s.id):
+        for f in findings_of.get(s.id, []):
             term = " ".join(phrase(f.term))
             if term and _counts_as_filler(f):
                 filler_terms.setdefault(term, [0] * len(weeks))[i] += 1
