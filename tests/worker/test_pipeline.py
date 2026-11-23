@@ -1,11 +1,12 @@
 import json
+import shutil
 from datetime import date
 
 import pytest
 
 from diction_diary.coach.base import CoachError
 from diction_diary.coach.fake import FakeCoachProvider, fake_review
-from diction_diary.coach.schema import AddedFinding, FindingVerdict
+from diction_diary.coach.schema import AddedFinding, FindingVerdict, ReviewResponse
 from diction_diary.models import RUBRIC_DIMENSIONS, SessionStatus, Transcript, Word
 from diction_diary.transcribe import AudioError, FakeTranscriber
 from diction_diary.transcribe.audio import probe_duration
@@ -126,7 +127,8 @@ def test_retry_passes_previous_attempt(pipe, make_session, repo, coach):
     second = make_session(attempt=2, parent=first)
     pipe.process(second)
     assert coach.calls[0].previous_attempt is None
-    assert coach.calls[-1].previous_attempt == fake_review()
+    stored = ReviewResponse.model_validate_json(repo.get_review_json(first))
+    assert coach.calls[-1].previous_attempt == stored
     assert repo.get_session(second).status == S.DONE
 
 
@@ -282,16 +284,33 @@ def test_done_write_is_atomic(make_pipe, repo, sid, monkeypatch):
     assert repo.latest_notebook() is None
 
 
-def test_live_browser_webm_reaches_done(make_pipe, repo, live_webm, coach):
+def test_live_browser_webm_reaches_done(make_pipe, repo, live_webm, coach, tmp_path):
     """Chrome's MediaRecorder WebM has no duration in its header (I1)."""
+    audio = tmp_path / "live.webm"  # a copy: the pipeline remuxes it in place
+    shutil.copyfile(live_webm, audio)
     with pytest.raises(AudioError):
-        probe_duration(live_webm)  # the fixture really is header-less
-    sid = repo.create_session(date(2026, 11, 9), "t0001", 1, None, str(live_webm))
+        probe_duration(audio)  # the fixture really is header-less
+    sid = repo.create_session(date(2026, 11, 9), "t0001", 1, None, str(audio))
     make_pipe(coach=coach).process(sid)
     s = repo.get_session(sid)
     assert (s.status, s.error) == (S.DONE, None)
     assert s.duration_s == pytest.approx(2.0, abs=0.1)
     assert len(coach.calls) == 1
+    # remuxed for playback: the stored file now has a duration (Decision 7)
+    assert probe_duration(audio) == pytest.approx(2.0, abs=0.1)
+
+
+def test_remux_failure_not_fatal(make_pipe, repo, sid, coach, monkeypatch, caplog):
+    from diction_diary.worker import pipeline
+
+    def broken(path):
+        raise AudioError("ffmpeg remux failed")
+
+    monkeypatch.setattr(pipeline, "remux_webm", broken)
+    make_pipe(coach=coach).process(sid)
+    s = repo.get_session(sid)
+    assert (s.status, s.error) == (S.DONE, None)
+    assert "remux" in caplog.text
 
 
 def test_ensure_model_failure_fails_as_transcription(make_pipe, repo, sid, coach):

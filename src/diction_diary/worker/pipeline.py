@@ -34,7 +34,12 @@ from diction_diary.models import (
 )
 from diction_diary.store.repo import Repo
 from diction_diary.topics.bank import Topic
-from diction_diary.transcribe.audio import probe_duration, to_wav
+from diction_diary.transcribe.audio import (
+    AudioError,
+    probe_duration,
+    remux_webm,
+    to_wav,
+)
 from diction_diary.transcribe.base import Transcriber
 
 log = logging.getLogger(__name__)
@@ -166,6 +171,7 @@ class Pipeline:
             with tempfile.TemporaryDirectory() as tmp:
                 wav = Path(tmp) / "audio.wav"
                 self._timed("convert_s", to_wav, audio, wav)
+                self._remux(s.id, audio)
                 # Probe the wav, not the upload: Chrome's MediaRecorder WebM
                 # has no Duration element, so ffprobe reports N/A for it.
                 duration = probe_duration(wav)
@@ -187,6 +193,14 @@ class Pipeline:
             else:
                 self.repo.set_status(s.id, S.ANALYSING)
         return None if no_speech else (transcript, duration)
+
+    def _remux(self, session_id: int, audio: Path) -> None:
+        """Make a webm seekable for playback (Decision 7). The wav is already
+        made, so a failure only costs seeking: it is logged, never fatal."""
+        try:
+            remux_webm(audio)
+        except (AudioError, OSError) as e:
+            log.warning("session %d: remux for playback failed: %s", session_id, e)
 
     # Stages 2 and 3
 

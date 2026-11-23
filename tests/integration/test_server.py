@@ -51,3 +51,9 @@ def test_binary_asset_round_trips(live_server):
     r = httpx.get(f"{live_server}/_app/blob.png")
     assert r.status_code == 200 and r.content == BINARY
     assert r.headers["content-type"] == "image/png"
+
+
+def test_no_model_load_route_under_dev_fakes(live_server):
+    # the fake transcriber is always ready: nothing to reload
+    r = httpx.post(f"{live_server}/api/model/load")
+    assert r.status_code == 404 and r.json() == {"error": "not_found"}

@@ -5,7 +5,9 @@ JSON `{"error": code}` response.
 """
 
 import json
+import os
 import re
+import uuid
 from datetime import date
 from pathlib import Path
 
@@ -14,6 +16,7 @@ from diction_diary.health import check_health
 from diction_diary.models import RUBRIC_DIMENSIONS, SessionStatus
 from diction_diary.settings import SettingsError, settings_payload
 from diction_diary.topics.bank import DOMAINS, FORMATS
+from diction_diary.transcribe.audio import sniff_audio
 
 NOT_FOUND = {"error": "not_found"}
 SAFE_METHODS = frozenset({"GET", "HEAD"})
@@ -127,7 +130,8 @@ def create_session(deps, files: dict[str, bytes], form: dict[str, str]):
     [(filename, data)] = files.items()
     if len(data) > MAX_UPLOAD_BYTES:
         raise ApiError(413, "too_large")
-    ext = audio_ext(form.get("content_type"), filename)
+    # The bytes first: a blob's `type` can be empty, and its name is "blob".
+    ext = sniff_audio(data) or audio_ext(form.get("content_type"), filename)
     if ext is None:
         raise ApiError(415, "unsupported_type")
     parent = _parent(deps, form.get("parent_session_id"))
@@ -141,21 +145,37 @@ def create_session(deps, files: dict[str, bytes], form: dict[str, str]):
     d = deps.clock()  # the local date
     audio_dir = deps.config.data_dir / "audio"
     audio_dir.mkdir(parents=True, exist_ok=True)
+    # Write outside the transaction, which holds the Repo lock that every poll
+    # waits on; inside it the file is only renamed to its session's name.
+    tmp = audio_dir / f".upload-{uuid.uuid4().hex}.{ext}"
     path = None
     try:
+        tmp.write_bytes(data)
         with deps.repo.transaction():
             sid = deps.repo.create_session(
                 d, topic_id, attempt, parent.id if parent else None, ""
             )
             path = audio_dir / f"{d.isoformat()}_s{sid:04d}.{ext}"
-            path.write_bytes(data)
             deps.repo.set_session_meta(sid, audio_path=str(path))
+            os.replace(tmp, path)
     except BaseException:
+        tmp.unlink(missing_ok=True)
         if path is not None:
             path.unlink(missing_ok=True)
         raise
     deps.worker.enqueue(sid)
     return 201, {"id": sid}
+
+
+# POST /api/model/load (Decision 3): only a failed or missing load restarts.
+_RELOADABLE = frozenset({"error", "missing"})
+
+
+def load_model(deps):
+    if deps.transcriber_status().state not in _RELOADABLE:
+        raise ApiError(409, "not_needed")
+    deps.load_model()
+    return 202, {"state": "loading"}
 
 
 def _session_or_404(deps, session_id: int):

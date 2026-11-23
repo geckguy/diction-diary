@@ -4,7 +4,13 @@ Importing this package never imports torch or the model packages; the real
 adapter imports them inside `ensure_model`.
 """
 
-from diction_diary.transcribe.audio import AudioError, probe_duration, to_wav
+from diction_diary.transcribe.audio import (
+    AudioError,
+    probe_duration,
+    remux_webm,
+    sniff_audio,
+    to_wav,
+)
 from diction_diary.transcribe.base import (
     Transcriber,
     TranscriberError,
@@ -20,5 +26,7 @@ __all__ = [
     "fake_transcript",
     "make_transcriber",
     "probe_duration",
+    "remux_webm",
+    "sniff_audio",
     "to_wav",
 ]

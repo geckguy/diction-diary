@@ -96,13 +96,24 @@ def fake_review(first_seen: date = SAMPLE_DATE) -> ReviewResponse:
 
 
 def _echo_ids(r: ReviewResponse, req) -> ReviewResponse:
+    """Verdicts on the request's own findings: the first filler confirmed, every
+    other filler rejected, and other kinds left unreviewed (a null verdict), so
+    dev-fakes shows all three states."""
     analysis = getattr(req, "analysis", None)
-    ids = [f.id for f in getattr(analysis, "findings", []) if f.id is not None]
-    if not ids:
+    if analysis is None:  # not a real request: keep the canned verdicts
         return r
+    fillers = [
+        f.id
+        for f in getattr(analysis, "findings", [])
+        if f.kind == "filler" and f.id is not None
+    ]
     verdicts = [
-        v.model_copy(update={"finding_id": fid})
-        for v, fid in zip(r.finding_verdicts, ids, strict=False)
+        FindingVerdict(finding_id=fid, verdict="confirmed", note=None)
+        if n == 0
+        else FindingVerdict(
+            finding_id=fid, verdict="rejected", note="Starts the sentence here."
+        )
+        for n, fid in enumerate(fillers)
     ]
     return r.model_copy(update={"finding_verdicts": verdicts})
 
@@ -111,14 +122,15 @@ class FakeCoachProvider:
     """Returns (or raises) `responses` in order and records each request.
 
     With no list it returns fake_review(req.session_date) on every call: its
-    notebook dated by the request, and its two verdicts moved onto the
-    request's first two finding ids (so every dev-fakes session keeps them).
-    An explicit list is returned as given and raises IndexError
-    once exhausted.
+    notebook dated by the request, and its verdicts on the request's own
+    finding ids (see _echo_ids). An explicit list is returned as given and
+    raises IndexError once exhausted.
     """
 
     name = "fake"
     model = "fake"
+    # SettingsService.apply_to leaves it alone: sessions record "fake"/"fake".
+    takes_settings = False
 
     def __init__(self, responses: list[ReviewResponse | CoachError] | None = None):
         self._responses = None if responses is None else list(responses)

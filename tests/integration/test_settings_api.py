@@ -15,11 +15,17 @@ def test_get_shape(live_server):
 
 
 def test_put_then_get(live_server):
-    r = httpx.put(f"{live_server}/api/settings", json={"prep_seconds": 120})
-    assert r.status_code == 200
-    assert r.json()["settings"]["prep_seconds"] == 120
-    got = httpx.get(f"{live_server}/api/settings").json()
-    assert got["settings"]["prep_seconds"] == 120 and got == r.json()
+    url = f"{live_server}/api/settings"
+    before = httpx.get(url).json()["settings"]["prep_seconds"]
+    try:
+        r = httpx.put(url, json={"prep_seconds": 120})
+        assert r.status_code == 200
+        assert r.json()["settings"]["prep_seconds"] == 120
+        got = httpx.get(url).json()
+        assert got["settings"]["prep_seconds"] == 120 and got == r.json()
+    finally:  # the live server is shared by the whole test session
+        restored = httpx.put(url, json={"prep_seconds": before})
+        assert restored.status_code == 200
 
 
 def test_put_bad_json(live_server):

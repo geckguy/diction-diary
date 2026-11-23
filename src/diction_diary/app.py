@@ -38,6 +38,9 @@ class AppDeps:
     coach: CoachProvider | None = None
     # GET/PUT /api/settings are registered only with one.
     settings: SettingsService | None = None
+    # Starts a model load in the background; POST /api/model/load is registered
+    # only with one (not under --dev-fakes, whose model is always ready).
+    load_model: Callable[[], None] | None = None
 
 
 def _robyn_config() -> RobynConfig:

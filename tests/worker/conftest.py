@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from datetime import date
 
@@ -27,9 +28,13 @@ def tone(tmp_path_factory):
 
 
 @pytest.fixture
-def make_session(repo, tone):
+def make_session(repo, tone, tmp_path):
+    # Each test gets its own copy: the pipeline remuxes a webm in place.
+    audio = tmp_path / "tone.webm"
+    shutil.copyfile(tone, audio)
+
     def make(attempt=1, parent=None, d=D):
-        return repo.create_session(d, TOPIC.id, attempt, parent, str(tone))
+        return repo.create_session(d, TOPIC.id, attempt, parent, str(audio))
 
     return make
 

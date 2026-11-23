@@ -207,5 +207,7 @@ def test_put_settings_errors_carry_field(repo, config):
 def test_fake_coach_gets_settings_without_error(svc):
     coach = FakeCoachProvider()
     svc.apply_to(coach)
-    svc.update({"effort": "high"})
+    assert coach.model == "fake"  # dev-fakes sessions record the fake's own model
+    svc.update({"effort": "high", "model": "sonnet"})
     assert not hasattr(coach, "effort")
+    assert coach.model == "fake"

@@ -255,3 +255,13 @@ def test_handler_exceptions_become_json_500():
     r = _safe(refused)(req)
     assert r.status_code == 409 and r.description == '{"error": "cannot_retry"}'
     assert _safe(lambda request: (201, {"id": 1}))(req).status_code == 201
+
+
+def test_model_load_route_only_with_a_loader(tmp_path, repo):
+    def routes(deps):
+        return {r.route for r in build_app(deps).router.get_routes()}
+
+    assert "/api/model/load" not in routes(_deps(tmp_path, repo))
+    deps = _deps(tmp_path, repo)
+    deps.load_model = lambda: None
+    assert "/api/model/load" in routes(deps)

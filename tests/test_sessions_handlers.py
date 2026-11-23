@@ -184,3 +184,97 @@ def test_notebook(deps):
     [ver] = out["versions"]
     assert (ver["id"], ver["session_id"]) == (v, body["id"])
     datetime.fromisoformat(ver["created_at"])
+
+
+# Upload sniffing (Review Focus 2): the bytes decide before the declared type.
+
+WEBM = b"\x1a\x45\xdf\xa3" + b"\x00" * 28
+MP4 = b"\x00\x00\x00\x1cftypM4A " + b"\x00" * 20
+
+
+def _stored_ext(deps, body) -> str:
+    return deps.repo.get_session(body["id"]).audio_path.rsplit(".", 1)[1]
+
+
+def test_upload_with_empty_type_and_blob_name_accepted_by_sniff(deps):
+    # a FormData blob with an empty `type`: no content type, named "blob"
+    status, body = _create(deps, {"blob": WEBM}, content_type="")
+    assert status == 201 and _stored_ext(deps, body) == "webm"
+    status, body = _create(deps, {"blob": WEBM})  # no content_type field at all
+    assert status == 201 and _stored_ext(deps, body) == "webm"
+    assert len(deps.worker.queued) == 2
+
+
+def test_upload_mp4_with_safari_type(deps):
+    status, body = _create(
+        deps, {"blob": MP4}, content_type="audio/mp4;codecs=mp4a.40.2"
+    )
+    assert status == 201 and _stored_ext(deps, body) == "mp4"
+
+
+def test_sniffed_container_beats_declared_type(deps):
+    # Chrome can record webm under a mislabelled type; the bytes win
+    _, body = _create(deps, {"a.mp4": WEBM}, content_type="audio/mp4")
+    assert _stored_ext(deps, body) == "webm"
+
+
+def test_upload_garbage_415(deps):
+    assert _error(_create, deps, {"blob": b"garbage bytes"}) == (
+        415,
+        "unsupported_type",
+    )
+    with pytest.raises(ApiError) as e:
+        _create(deps, {"blob": b"garbage bytes"}, content_type="")
+    assert (e.value.status, e.value.code) == (415, "unsupported_type")
+    assert deps.repo.sessions_on(D) == [] and deps.worker.queued == []
+    assert not list((deps.config.data_dir / "audio").glob("*"))
+
+
+def test_create_write_failure_leaves_no_session_or_file(deps, monkeypatch):
+    from pathlib import Path
+
+    real = Path.write_bytes
+
+    def full(self, data):
+        real(self, data[:3])  # a partial file, then the disk fills
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_bytes", full)
+    with pytest.raises(OSError):
+        _create(deps, {"blob": WEBM})
+    assert deps.repo.sessions_on(D) == [] and deps.worker.queued == []
+    assert not list((deps.config.data_dir / "audio").glob("*"))
+
+
+def test_audio_is_written_outside_the_transaction(deps, monkeypatch):
+    from pathlib import Path
+
+    seen = []
+    real = Path.write_bytes
+
+    def spy(self, data):
+        seen.append(deps.repo._tx_depth)
+        return real(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", spy)
+    _create(deps, {"blob": WEBM})
+    assert seen == [0]
+
+
+# POST /api/model/load (Decision 3)
+
+
+@pytest.mark.parametrize("state", ["error", "missing"])
+def test_model_load_202_on_error_and_409_when_ready(deps, state):
+    from diction_diary.models import ModelStatus
+
+    current = {"state": state}
+    loads = []
+    deps.transcriber_status = lambda: ModelStatus(current["state"])
+    deps.load_model = lambda: loads.append(1)
+    assert handlers.load_model(deps) == (202, {"state": "loading"})
+    assert loads == [1]
+    for busy in ("checking", "downloading", "loading", "ready"):
+        current["state"] = busy
+        assert _error(handlers.load_model, deps) == (409, "not_needed")
+    assert loads == [1]

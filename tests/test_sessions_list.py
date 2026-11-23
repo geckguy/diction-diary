@@ -73,8 +73,9 @@ def test_list_item_shape(deps):
     repo = deps.repo
     repo.replace_metrics(sid, "llm", {"rubric_clarity": 3.0, "rubric_fluency": 4.0})
     gone = _add(deps, topic="t9999", status=S.COACH_PENDING, wpm=120.0)
+    kept = _add(deps, fillers=2.4, rubric=3.0)
     body = _list(deps)
-    assert body["total"] == 2
+    assert body["total"] == 3
     by_id = {item["id"]: item for item in body["items"]}
     assert by_id[sid] == {
         "id": sid,
@@ -97,6 +98,8 @@ def test_list_item_shape(deps):
     assert by_id[gone]["status"] == "coach_pending"
     assert by_id[gone]["fillers_per_min"] is None
     assert by_id[gone]["rubric_mean"] is None
+    assert by_id[kept]["fillers_per_min"] == 2.4
+    assert by_id[kept]["rubric_mean"] == 3.0
 
 
 def test_list_filters_by_date_format_domain(deps):

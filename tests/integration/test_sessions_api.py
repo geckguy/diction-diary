@@ -1,8 +1,9 @@
 """Upload to review through the dev-fakes server (fake transcriber and coach).
 
-Robyn drops each multipart part's own Content-Type, so the server reads the
-audio type from the `content_type` form field, falling back to the filename.
-The type in the httpx file tuple below is never seen by the server.
+Robyn drops each multipart part's own Content-Type. The server sniffs the
+container from the bytes first, then falls back to the `content_type` form
+field, then to the filename. The type in the httpx file tuple below is never
+seen by the server.
 """
 
 import subprocess
@@ -10,6 +11,8 @@ import time
 
 import httpx
 import pytest
+
+from diction_diary.transcribe.audio import probe_duration
 
 
 @pytest.fixture(scope="module")
@@ -37,8 +40,12 @@ def poll_until(fetch, done, timeout):
         time.sleep(0.1)
 
 
-def upload(base, data, *, filename="a.webm", **form):
+def upload(base, data, *, filename="a.webm", content_type=None, **form):
+    """`content_type`, when given, is sent as the form field of that name (what
+    the frontend sends as `blob.type`), not as the file part's type."""
     form.setdefault("topic_id", today_topic_id(base))
+    if content_type is not None:
+        form["content_type"] = content_type
     return httpx.post(
         f"{base}/api/sessions",
         files={"audio": (filename, data, "application/octet-stream")},
@@ -74,10 +81,18 @@ def test_upload_to_done(live_server, webm_tone):
     assert body["duration_s"] == pytest.approx(2.0, abs=0.2)
 
 
-def test_audio_round_trips(live_server, webm_tone, done_sid):
-    r = httpx.get(f"{live_server}/api/sessions/{done_sid}/audio")
-    assert r.status_code == 200 and r.content == webm_tone
+def test_audio_round_trips(live_server, live_webm, tmp_path):
+    # A MediaRecorder-style webm comes back remuxed: same audio, now with a
+    # duration, so the browser can seek it (Decision 7).
+    r = upload(live_server, live_webm.read_bytes(), filename="blob")
+    sid = r.json()["id"]
+    assert finished(live_server, sid)["status"] == "done"
+    r = httpx.get(f"{live_server}/api/sessions/{sid}/audio")
+    assert r.status_code == 200
     assert r.headers["content-type"] == "audio/webm"
+    got = tmp_path / "got.webm"
+    got.write_bytes(r.content)
+    assert probe_duration(got) == pytest.approx(2.0, abs=0.1)
 
 
 def test_notebook_after_review(live_server, done_sid):
@@ -108,8 +123,20 @@ def test_unsupported_type_415(live_server):
     assert r.status_code == 415 and r.json() == {"error": "unsupported_type"}
 
 
+def test_empty_type_blob_accepted_by_sniff(live_server, webm_tone):
+    # a blob whose `type` is "" and whose name is "blob": only the bytes tell
+    r = upload(live_server, webm_tone, filename="blob", content_type="")
+    assert r.status_code == 201
+    assert finished(live_server, r.json()["id"])["status"] == "done"
+
+
+def test_garbage_blob_415(live_server):
+    r = upload(live_server, b"garbage", filename="blob", content_type="")
+    assert r.status_code == 415 and r.json() == {"error": "unsupported_type"}
+
+
 def test_content_type_with_codecs_accepted(live_server, webm_tone):
-    # browsers name a FormData blob "blob": only the content_type field tells
+    # browsers name a FormData blob "blob"; the content_type field is the fallback
     r = upload(
         live_server, webm_tone, filename="blob", content_type="audio/webm;codecs=opus"
     )

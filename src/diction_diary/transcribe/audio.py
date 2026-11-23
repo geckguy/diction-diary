@@ -1,5 +1,6 @@
 """Browser audio normalisation with ffmpeg, and duration probing with ffprobe."""
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -57,3 +58,38 @@ def probe_duration(path: Path) -> float:
         raise AudioError(
             f"ffprobe gave no duration for {path}: {proc.stdout.strip()!r}"
         ) from None
+
+
+def sniff_audio(data: bytes) -> str | None:
+    """The container the bytes start with ("webm", "ogg", "wav" or "mp4"), or None.
+
+    Browsers may send a recording with an empty or misleading type, so the
+    upload's own bytes decide first.
+    """
+    if data[:4] == b"\x1a\x45\xdf\xa3":  # EBML header (Matroska/WebM)
+        return "webm"
+    if data[:4] == b"OggS":
+        return "ogg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "wav"
+    if data[4:8] == b"ftyp":  # ISO base media (Safari's audio/mp4)
+        return "mp4"
+    return None
+
+
+def remux_webm(path: Path) -> None:
+    """Rewrite a webm in place with `-c copy`, which adds the Duration and Cues
+    that MediaRecorder leaves out, so the browser can seek it. Other files are
+    left alone. The original is replaced only once the copy is complete."""
+    if path.suffix.lower() != ".webm":
+        return
+    tmp = path.with_name(f".{path.name}.remux.webm")
+    try:
+        _run(
+            [FFMPEG, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+             "-i", str(path), "-map", "0", "-c", "copy", "-f", "webm", str(tmp)],
+            f"ffmpeg remuxing {path}",
+        )  # fmt: skip
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)

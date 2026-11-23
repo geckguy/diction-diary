@@ -79,7 +79,10 @@ class SettingsService:
 
     def apply_to(self, coach) -> None:
         """Set coach.model and coach.effort (where it has them); remember the
-        coach so later updates reach it too."""
+        coach so later updates reach it too. A coach with `takes_settings =
+        False` (the fake) is left alone, so it keeps reporting its own model."""
+        if not getattr(coach, "takes_settings", True):
+            return
         self._coach = coach
         s = self.get()
         for key in ("model", "effort"):

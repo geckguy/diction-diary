@@ -143,8 +143,12 @@ def test_fake_provider_default_echoes_request_finding_ids():
     findings = [Finding("filler", "um", 0, 0, "python", id=i) for i in (41, 42, 43)]
     req = SimpleNamespace(analysis=SimpleNamespace(findings=findings))
     r = FakeCoachProvider().review(req)
-    assert [v.finding_id for v in r.finding_verdicts] == [41, 42]
-    assert [v.verdict for v in r.finding_verdicts] == ["confirmed", "rejected"]
+    assert [v.finding_id for v in r.finding_verdicts] == [41, 42, 43]
+    assert [v.verdict for v in r.finding_verdicts] == [
+        "confirmed",
+        "rejected",
+        "rejected",
+    ]
 
 
 def test_fake_provider_notebook_uses_the_request_date():

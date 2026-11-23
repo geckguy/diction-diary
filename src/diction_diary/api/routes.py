@@ -144,6 +144,13 @@ def register(app: Robyn, deps) -> None:
         def put_settings(request: Request):
             return handlers.put_settings(deps, request.body)
 
+    if deps.load_model is not None:
+
+        @app.post("/api/model/load")
+        @_safe
+        def load_model(request: Request):
+            return handlers.load_model(deps)
+
     if deps.dev_fakes:
 
         @app.post("/api/_debug/upload-size")

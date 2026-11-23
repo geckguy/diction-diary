@@ -166,6 +166,7 @@ def main(argv: list[str] | None = None) -> None:
         transcriber=transcriber,
         coach=coach,
         settings=settings,
+        load_model=None if args.dev_fakes else lambda: _load_in_background(transcriber),
     )
     app = build_app(deps)
     if app.is_port_in_use(config.port):
