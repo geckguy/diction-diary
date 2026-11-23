@@ -13,19 +13,22 @@ be a bare model call, not a copy of the user's coding agent:
 - cwd is the system temp dir, so no project CLAUDE.md is picked up
 `--bare` is never used: it ignores the OAuth login and needs an API key.
 
-STEP 1 PENDING (hand-verifying the CLI contract). The CLI was logged out when
-this was written, so no real call has succeeded yet. Open questions:
-- Which envelope field carries the review: `structured_output` or `result`?
-  parse_output accepts either (structured_output first; result may be a JSON
-  string or an object) until a real call settles it.
-- Is the full review_json_schema() accepted as --json-schema? It uses
+CLI contract (verified 2026-11-23, claude 2.1.319, OAuth login, model opus):
+- The review arrives as a dict in the envelope's `structured_output` field.
+  `result` also carries the same JSON as a string. parse_output reads
+  `structured_output` first and keeps the `result` fallback.
+- The full review_json_schema() is accepted as --json-schema, including
   $defs/$ref, minItems/maxItems and minimum/maximum.
-- Do the isolation flags above work with the normal OAuth login, and what do
-  they save (duration_ms, input tokens in `usage`) versus a call without them?
-- Logged-out shape, already seen: exit code 1, stdout JSON with
-  `is_error: true` and `result: "Failed to authenticate: OAuth session expired
-  and could not be refreshed"`. That maps to CoachError(kind="exit") with the
-  reason in the message.
+- All five isolation flags work with the normal OAuth login. One review of the
+  same request:
+  - with isolation: about 12k input tokens (mostly cache), $0.145, 41 s;
+  - without isolation: about 41k input tokens, $0.394, 33 s.
+  The reply was valid both ways, so keep every flag.
+- Logged-out shape: exit code 1; stdout JSON with `is_error: true` and
+  `result: "Failed to authenticate: OAuth session expired and could not be
+  refreshed"`. This maps to CoachError(kind="exit") with the reason in the
+  message. `claude auth status` shows `loggedIn: false`, and `claude auth login`
+  is the fix.
 """
 
 import json
