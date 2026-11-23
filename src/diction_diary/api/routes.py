@@ -45,11 +45,17 @@ def _safe(fn):
     return wrapper
 
 
-def _session_id(request: Request) -> int:
+_MAX_ID = 2**63 - 1  # SQLite's INTEGER range; a larger id would overflow
+
+
+def _path_id(request: Request) -> int:
     try:
-        return int(request.path_params["id"])
+        value = int(request.path_params["id"])
     except (KeyError, ValueError):
         raise ApiError(404, "not_found") from None
+    if not 0 <= value <= _MAX_ID:
+        raise ApiError(404, "not_found")
+    return value
 
 
 def register(app: Robyn, deps) -> None:
@@ -84,6 +90,15 @@ def register(app: Robyn, deps) -> None:
 
     if deps.today is not None and deps.worker is not None:
 
+        @app.get("/api/sessions")
+        @_safe
+        def list_sessions(request: Request):
+            params = {
+                name: request.query_params.get(name, None)
+                for name in handlers.LIST_PARAMS
+            }
+            return handlers.list_sessions(deps, params)
+
         @app.post("/api/sessions")
         @_safe
         def create_session(request: Request):
@@ -94,23 +109,28 @@ def register(app: Robyn, deps) -> None:
         @app.get("/api/sessions/:id")
         @_safe
         def get_session(request: Request):
-            return handlers.get_session(deps, _session_id(request))
+            return handlers.get_session(deps, _path_id(request))
 
         @app.post("/api/sessions/:id/retry")
         @_safe
         def retry_session(request: Request):
-            return handlers.retry_session(deps, _session_id(request))
+            return handlers.retry_session(deps, _path_id(request))
 
         @app.get("/api/sessions/:id/audio")
         @_safe
         def session_audio(request: Request):
-            data, kind = handlers.session_audio(deps, _session_id(request))
+            data, kind = handlers.session_audio(deps, _path_id(request))
             return Response(200, {"Content-Type": kind}, data)
 
     @app.get("/api/notebook")
     @_safe
     def notebook(request: Request):
         return handlers.notebook(deps)
+
+    @app.get("/api/notebook/versions/:id")
+    @_safe
+    def notebook_version(request: Request):
+        return handlers.notebook_version(deps, _path_id(request))
 
     if deps.settings is not None:
 

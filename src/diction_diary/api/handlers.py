@@ -5,12 +5,15 @@ JSON `{"error": code}` response.
 """
 
 import json
+import re
+from datetime import date
 from pathlib import Path
 
 from diction_diary.api.serialize import to_json
 from diction_diary.health import check_health
-from diction_diary.models import SessionStatus
+from diction_diary.models import RUBRIC_DIMENSIONS, SessionStatus
 from diction_diary.settings import SettingsError, settings_payload
+from diction_diary.topics.bank import DOMAINS, FORMATS
 
 NOT_FOUND = {"error": "not_found"}
 SAFE_METHODS = frozenset({"GET", "HEAD"})
@@ -213,6 +216,131 @@ def session_audio(deps, session_id: int) -> tuple[bytes, str]:
         raise ApiError(404, "not_found")
     ext = path.suffix.lower().lstrip(".")
     return path.read_bytes(), EXT_TYPES.get(ext, "application/octet-stream")
+
+
+LIST_PARAMS = ("from", "to", "format", "domain", "status", "sort", "order",
+               "page", "per_page")  # fmt: skip
+_SORTS = ("date", "duration", "wpm", "fillers", "score")
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_DIGITS = re.compile(r"[0-9]+")
+
+
+def _bad(field: str) -> ApiError:
+    return ApiError(400, "bad_query", field=field)
+
+
+def _date_param(params: dict, name: str) -> date | None:
+    raw = params.get(name)
+    if raw is None:
+        return None
+    if not _ISO_DATE.fullmatch(raw):
+        raise _bad(name)
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        raise _bad(name) from None
+
+
+def _int_param(params: dict, name: str, default: int, lo: int, hi: int) -> int:
+    raw = params.get(name)
+    if raw is None:
+        return default
+    if not _DIGITS.fullmatch(raw) or not lo <= int(raw) <= hi:
+        raise _bad(name)
+    return int(raw)
+
+
+def _choice_param(params: dict, name: str, choices, default=None):
+    raw = params.get(name)
+    if raw is None:
+        return default
+    if raw not in choices:
+        raise _bad(name)
+    return raw
+
+
+def _list_item(deps, s, metrics: dict[str, dict[str, float]]) -> dict:
+    python, llm = metrics.get("python", {}), metrics.get("llm", {})
+    rubric = [llm[f"rubric_{d}"] for d in RUBRIC_DIMENSIONS if f"rubric_{d}" in llm]
+    topic = deps.today.topic(s.topic_id)
+    return {
+        "id": s.id,
+        "date": s.date.isoformat(),
+        "attempt": s.attempt,
+        "parent_session_id": s.parent_session_id,
+        "status": s.status.value,
+        "duration_s": s.duration_s,
+        "topic": None
+        if topic is None
+        else {
+            "id": topic.id,
+            "prompt": topic.prompt,
+            "format": topic.format,
+            "domain": topic.domain,
+        },
+        "wpm": python.get("wpm"),
+        "fillers_per_min": llm.get("llm_fillers_confirmed_per_min"),
+        "rubric_mean": sum(rubric) / len(rubric) if rubric else None,
+    }
+
+
+_SORT_KEYS = {
+    "date": lambda item: item["date"],
+    "duration": lambda item: item["duration_s"],
+    "wpm": lambda item: item["wpm"],
+    "fillers": lambda item: item["fillers_per_min"],
+    "score": lambda item: item["rubric_mean"],
+}
+
+
+def list_sessions(deps, params: dict[str, str | None]) -> dict:
+    """GET /api/sessions. `params` maps LIST_PARAMS names to raw values (None if
+    absent). Any bad value -> 400 bad_query naming the parameter."""
+    since = _date_param(params, "from")
+    until = _date_param(params, "to")
+    fmt = _choice_param(params, "format", FORMATS)
+    domain = _choice_param(params, "domain", DOMAINS)
+    status = _choice_param(params, "status", [s.value for s in SessionStatus])
+    sort = _choice_param(params, "sort", _SORTS, "date")
+    order = _choice_param(params, "order", ("asc", "desc"), "desc")
+    page = _int_param(params, "page", 1, 1, 10**9)
+    per_page = _int_param(params, "per_page", 25, 1, 100)
+
+    rows = deps.repo.list_sessions(
+        since, until, SessionStatus(status) if status else None
+    )
+    items = [_list_item(deps, s, m) for s, m in rows]
+    # Topics aren't in the DB: format and domain go through the bank.
+    if fmt is not None:
+        items = [i for i in items if i["topic"] and i["topic"]["format"] == fmt]
+    if domain is not None:
+        items = [i for i in items if i["topic"] and i["topic"]["domain"] == domain]
+
+    # Ties by id descending; nulls last in either order. sort() is stable, also
+    # with reverse=True, so the id order survives among equal keys.
+    key = _SORT_KEYS[sort]
+    items.sort(key=lambda i: i["id"], reverse=True)
+    present = [i for i in items if key(i) is not None]
+    present.sort(key=key, reverse=order == "desc")
+    ordered = present + [i for i in items if key(i) is None]
+
+    start = (page - 1) * per_page
+    return {
+        "items": ordered[start : start + per_page],
+        "total": len(ordered),
+        "page": page,
+        "per_page": per_page,
+    }
+
+
+def notebook_version(deps, version_id: int) -> dict:
+    row = deps.repo.notebook_version(version_id)
+    if row is None:
+        raise ApiError(404, "not_found")
+    vid, sid, created_at, content = row
+    return to_json(
+        {"id": vid, "session_id": sid, "created_at": created_at, "content": content}
+    )
 
 
 def notebook(deps) -> dict:

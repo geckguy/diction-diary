@@ -193,6 +193,46 @@ class Repo:
             ).fetchall()
         return [_session(r) for r in rows]
 
+    @staticmethod
+    def _session_filter(
+        since: date | None, until: date | None, status: SessionStatus | None
+    ) -> tuple[str, list]:
+        clauses, params = [], []
+        if since is not None:
+            clauses.append("date >= ?")
+            params.append(since.isoformat())
+        if until is not None:
+            clauses.append("date <= ?")
+            params.append(until.isoformat())
+        if status is not None:
+            clauses.append("status = ?")
+            params.append(SessionStatus(status).value)
+        return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
+
+    def list_sessions(
+        self,
+        since: date | None = None,
+        until: date | None = None,
+        status: SessionStatus | None = None,
+    ) -> list[tuple[Session, dict[str, dict[str, float]]]]:
+        """Sessions dated in [since, until] (either end open when None), with the
+        given status, each with its metrics as {source: {name: value}}. By id."""
+        where, params = self._session_filter(since, until, status)
+        with self._lock:
+            rows = self.conn.execute(
+                f"SELECT * FROM sessions{where} ORDER BY id", params
+            ).fetchall()
+            metric_rows = self.conn.execute(
+                "SELECT session_id, name, value, source FROM metrics"
+                f" WHERE session_id IN (SELECT id FROM sessions{where})",
+                params,
+            ).fetchall()
+        metrics: dict[int, dict[str, dict[str, float]]] = {}
+        for r in metric_rows:
+            by_source = metrics.setdefault(r["session_id"], {})
+            by_source.setdefault(r["source"], {})[r["name"]] = r["value"]
+        return [(_session(r), metrics.get(r["id"], {})) for r in rows]
+
     def completed_dates(self) -> list[date]:
         with self._lock:
             rows = self.conn.execute(
@@ -462,6 +502,18 @@ class Repo:
                 "SELECT id, session_id, created_at FROM notebook_versions ORDER BY id"
             ).fetchall()
         return [(r[0], r[1], datetime.fromisoformat(r[2])) for r in rows]
+
+    def notebook_version(self, id: int) -> tuple[int, int | None, datetime, str] | None:
+        """(id, session_id, created_at, content) of one version, or None."""
+        with self._lock:
+            row = self.conn.execute(
+                "SELECT id, session_id, created_at, content FROM notebook_versions"
+                " WHERE id = ?",
+                (id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return (row[0], row[1], datetime.fromisoformat(row[2]), row[3])
 
     # Settings
 
