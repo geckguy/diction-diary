@@ -79,12 +79,28 @@
 		});
 	}
 
-	const words = (s: string) => s.replaceAll('_', ' ');
+	/** Each format as a noun phrase; an unknown one falls back to its words. */
+	const FORMAT_PHRASE: Record<string, string> = {
+		opinion: 'An opinion',
+		story: 'A story',
+		explain: 'An explanation',
+		describe: 'A description',
+		argue: 'An argument',
+		compare: 'A comparison',
+		hypothetical: 'A hypothetical'
+	};
+	/** Domains whose underscore joins two subjects; the rest read with a space. */
+	const DOMAIN_WORDS: Record<string, string> = {
+		arts_culture: 'arts and culture',
+		business_economics: 'business and economics',
+		nature_environment: 'nature and environment'
+	};
 
-	/** "An opinion, on philosophy"; "A story, on food". */
+	/** "An opinion, on philosophy"; "An explanation, on arts and culture". */
 	function meta(format: string, domain: string): string {
-		const f = words(format);
-		return `${/^[aeiou]/i.test(f) ? 'An' : 'A'} ${f}, on ${words(domain)}`;
+		const f = format.replaceAll('_', ' ');
+		const phrase = FORMAT_PHRASE[format] ?? `${/^[aeiou]/i.test(f) ? 'An' : 'A'} ${f}`;
+		return `${phrase}, on ${DOMAIN_WORDS[domain] ?? domain.replaceAll('_', ' ')}`;
 	}
 
 	const STATUS: Record<SessionStatus, { label: string; tone: 'neutral' | 'ok' | 'fail' }> = {

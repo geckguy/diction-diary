@@ -177,7 +177,7 @@ test('renders prompt, tags and primer for new topics', async () => {
 	stub({ today: view({ topic: fresh }) });
 	render(Page);
 	expect(await screen.findByRole('heading', { level: 1, name: fresh.prompt })).toBeInTheDocument();
-	expect(screen.getByText('An explain, on nature environment')).toBeInTheDocument();
+	expect(screen.getByText('An explanation, on nature and environment')).toBeInTheDocument();
 	expect(screen.getByText('New to you')).toBeInTheDocument();
 	expect(screen.getByText(fresh.primer!)).toBeInTheDocument();
 	expect(screen.getByText('Entry 7')).toBeInTheDocument();
@@ -190,6 +190,20 @@ test('a known topic has no primer and the article follows the format', async () 
 	render(Page);
 	expect(await screen.findByText('A story, on food')).toBeInTheDocument();
 	expect(screen.queryByText('New to you')).toBeNull();
+});
+
+test.each([
+	['opinion', 'philosophy', 'An opinion, on philosophy'],
+	['story', 'food', 'A story, on food'],
+	['explain', 'arts_culture', 'An explanation, on arts and culture'],
+	['describe', 'travel', 'A description, on travel'],
+	['argue', 'business_economics', 'An argument, on business and economics'],
+	['compare', 'everyday_life', 'A comparison, on everyday life'],
+	['hypothetical', 'nature_environment', 'A hypothetical, on nature and environment']
+])('format %s on %s reads as a noun phrase', async (format, domain, line) => {
+	stub({ today: view({ topic: { ...known, format, domain } }) });
+	render(Page);
+	expect(await screen.findByText(line)).toBeInTheDocument();
 });
 
 test('buttons disabled until canRecord', async () => {
