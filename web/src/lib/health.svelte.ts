@@ -45,6 +45,14 @@ function modelStateOf(r: HealthReport | null): ModelState | null {
 	return MODEL_STATES.find((s) => s === word) ?? null;
 }
 
+/** The percentage in "downloading 42%", or null when not downloading. */
+function modelProgressOf(r: HealthReport | null): number | null {
+	if (modelStateOf(r) !== 'downloading') return null;
+	const detail = r!.checks.find((c) => c.name === 'transcriber_model')!.detail;
+	const pct = /(\d+(?:\.\d+)?)\s*%/.exec(detail);
+	return pct ? Math.min(100, Number(pct[1])) : null;
+}
+
 /**
  * Starts polling `/api/health` and stops when the calling component is destroyed.
  * Call it during component init (or inside `$effect.root`).
@@ -54,6 +62,8 @@ export function createHealth(opts: { pollMs?: number } = {}) {
 
 	let report = $state<HealthReport | null>(null);
 	let error = $state<string | null>(null);
+	/** Why the last Try loading again failed; separate from `error`, which is the health check's. */
+	let modelRetryError = $state<string | null>(null);
 
 	const canRecord = $derived(
 		report !== null &&
@@ -63,6 +73,7 @@ export function createHealth(opts: { pollMs?: number } = {}) {
 		report !== null && report.checks.some((c) => COACH_NEEDS.includes(c.name) && !c.ok)
 	);
 	const modelState = $derived(modelStateOf(report));
+	const modelProgress = $derived(modelProgressOf(report));
 
 	let seq = 0; // the latest check; older answers are dropped
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -99,10 +110,11 @@ export function createHealth(opts: { pollMs?: number } = {}) {
 		} catch (e) {
 			const harmless = e instanceof ApiError && (e.status === 409 || e.status === 404);
 			if (!harmless) {
-				error = message(e);
+				modelRetryError = message(e);
 				return; // the poll loop is still running while the model is failing
 			}
 		}
+		modelRetryError = null;
 		await check(loginPending(report));
 	}
 
@@ -130,6 +142,13 @@ export function createHealth(opts: { pollMs?: number } = {}) {
 		},
 		get modelState() {
 			return modelState;
+		},
+		/** 0–100 while the model downloads, else null. */
+		get modelProgress() {
+			return modelProgress;
+		},
+		get modelRetryError() {
+			return modelRetryError;
 		},
 		/** A deep check now; resumes polling if it finds a failure. */
 		recheck: () => check(true),

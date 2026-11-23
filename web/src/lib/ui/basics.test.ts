@@ -18,6 +18,26 @@ test('Button renders its label, variant and click handler', async () => {
 	expect(onclick).toHaveBeenCalledOnce();
 });
 
+test('Button with an href is a link, and a disabled one is a disabled button', () => {
+	const { unmount } = render(Button, {
+		variant: 'primary',
+		href: '/record',
+		children: text('Speak now')
+	});
+	const a = screen.getByRole('link', { name: 'Speak now' });
+	expect(a).toHaveAttribute('href', '/record');
+	expect(a).toHaveClass('primary');
+	unmount();
+	render(Button, {
+		variant: 'primary',
+		href: '/record',
+		disabled: true,
+		children: text('Speak now')
+	});
+	expect(screen.getByRole('button', { name: 'Speak now' })).toBeDisabled();
+	expect(screen.queryByRole('link')).toBeNull();
+});
+
 test('MarginNote shows its lead, title and body', () => {
 	render(MarginNote, {
 		lead: 'Yesterday’s focus',

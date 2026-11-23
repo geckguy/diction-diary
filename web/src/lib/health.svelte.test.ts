@@ -299,18 +299,26 @@ test.each([
 	destroy();
 });
 
-test('retryModel shows an unexpected server error', async () => {
+test('retryModel keeps an unexpected server error apart from the health error', async () => {
 	vi.useFakeTimers();
+	let fails = true;
 	vi.stubGlobal(
 		'fetch',
 		vi.fn(async (url: string) =>
 			url === '/api/model/load'
-				? json(500, { error: 'internal' })
+				? fails
+					? json(500, { error: 'internal' })
+					: json(202, { state: 'loading' })
 				: reply([ffmpeg, modelError, dataDir])
 		)
 	);
 	const { h, destroy } = await start();
+	expect(h.modelRetryError).toBeNull();
 	await h.retryModel();
-	expect(h.error).toBe('internal');
+	expect(h.modelRetryError).toBe('internal');
+	expect(h.error).toBeNull();
+	fails = false;
+	await h.retryModel();
+	expect(h.modelRetryError).toBeNull();
 	destroy();
 });
