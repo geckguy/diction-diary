@@ -1,0 +1,47 @@
+<script lang="ts">
+	// What each finding mark means. The samples use Highlight itself, so the
+	// legend can never drift from the marks in a transcript.
+	import Highlight from './Highlight.svelte';
+	import { KINDS, kindInfo, type FindingKind } from './kinds.ts';
+
+	let { kinds = [...KINDS] }: { kinds?: FindingKind[] } = $props();
+</script>
+
+<ul class="legend" aria-label="What the marks mean">
+	{#each kinds as kind (kind)}
+		<li>
+			<span class="sample"><Highlight {kind} text={kindInfo[kind].sample} announce={false} /></span>
+			<span class="label">{kindInfo[kind].label}</span>
+			<span class="sr-only">({kindInfo[kind].line})</span>
+			<span class="meaning">{kindInfo[kind].meaning}</span>
+		</li>
+	{/each}
+</ul>
+
+<style>
+	.legend {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2) var(--space-5);
+		font-size: var(--step--1);
+		line-height: var(--leading-ui);
+	}
+	li {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-2);
+	}
+	.sample {
+		font: 400 var(--step-0) / var(--leading-read) var(--face-serif);
+	}
+	.label {
+		font-weight: 500;
+	}
+	.meaning {
+		color: var(--ink-2);
+	}
+</style>

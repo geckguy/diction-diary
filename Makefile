@@ -29,4 +29,4 @@ lint:
 	uv run ruff check
 	uv run ruff format --check
 	pnpm --dir web run check
-	pnpm --dir web exec prettier --check .
+	pnpm --dir web run lint

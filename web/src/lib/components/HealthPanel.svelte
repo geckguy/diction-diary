@@ -1,8 +1,20 @@
 <script lang="ts">
 	import type { HealthReport } from '#lib/api.ts';
+	import type { ModelState } from '#lib/health.svelte.ts';
+	import Button from '#lib/ui/Button.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
 
-	let { report }: { report: HealthReport } = $props();
+	let {
+		report,
+		modelState = null,
+		onretrymodel
+	}: {
+		report: HealthReport;
+		/** From the health store; `error` offers Try loading again. */
+		modelState?: ModelState | null;
+		/** Restarts the model load (the health store's retryModel). */
+		onretrymodel?: () => void;
+	} = $props();
 
 	let failing = $derived(report.checks.filter((c) => !c.ok));
 	let passing = $derived(report.checks.filter((c) => c.ok));
@@ -20,6 +32,11 @@
 					<span class="detail">{check.detail}</span>
 					{#if check.fix}
 						<p class="fix">{check.fix}</p>
+					{/if}
+					{#if check.name === 'transcriber_model' && modelState === 'error' && onretrymodel}
+						<div class="retry">
+							<Button onclick={onretrymodel}>Try loading again</Button>
+						</div>
 					{/if}
 				</li>
 			{/each}
@@ -69,6 +86,9 @@
 	.fix {
 		margin: var(--space-1) 0 0;
 		max-width: var(--measure);
+	}
+	.retry {
+		margin-top: var(--space-2);
 	}
 	.all-good {
 		display: flex;

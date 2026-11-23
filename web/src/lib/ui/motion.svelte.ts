@@ -17,11 +17,6 @@ export function reducedMotion() {
 	return state;
 }
 
-/** The same check, once, for code outside components. */
-export function prefersReducedMotion(): boolean {
-	return typeof window.matchMedia === 'function' && window.matchMedia(QUERY).matches;
-}
-
 /** A point on a circle, 0 at twelve o'clock, clockwise; `frac` is in turns. */
 export function polar(cx: number, cy: number, r: number, frac: number) {
 	const a = frac * 2 * Math.PI - Math.PI / 2;

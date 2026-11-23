@@ -17,7 +17,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		font: 600 var(--step--1) / 1.2 var(--face-sans);
+		font: 500 var(--step--1) / 1.2 var(--face-sans);
 		color: var(--ink-2);
 		border: 1px solid var(--line);
 		border-radius: var(--r-pill);

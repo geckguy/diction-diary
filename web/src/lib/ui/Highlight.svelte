@@ -1,6 +1,8 @@
 <script lang="ts">
 	// A flagged span in a transcript. The kind shows as underline style and
-	// colour, and (unless announce is false) as text for screen readers.
+	// colour, and (unless announce is false) as text for screen readers. There
+	// is no title: it would read the kind and note a second time. A visible
+	// hover or focus note belongs to the screen that shows the transcript.
 	import type { Snippet } from 'svelte';
 	import { kindInfo, type FindingKind } from './kinds.ts';
 
@@ -14,14 +16,14 @@
 		kind: FindingKind;
 		/** The flagged words. Pass `text` or children. */
 		text?: string;
-		/** A coach's note, shown on hover and read after the kind. */
+		/** A coach's note, read after the kind. */
 		note?: string;
 		announce?: boolean;
 		children?: Snippet;
 	} = $props();
 </script>
 
-<mark class="hl k-{kind}" data-kind={kind} title={note ?? kindInfo[kind].label}
+<mark class="hl k-{kind}" data-kind={kind}
 	>{#if children}{@render children()}{:else}{text}{/if}</mark
 >{#if announce}<span class="sr-only">{` (${kindInfo[kind].label}${note ? `: ${note}` : ''})`}</span
 	>{/if}

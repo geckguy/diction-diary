@@ -1,6 +1,10 @@
+import { readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, expect, test, vi } from 'vitest';
-import ThemeToggle from './ThemeToggle.svelte';
+import ThemeToggle, { THEME_KEY } from './ThemeToggle.svelte';
+
+// A variable path keeps Vite from rewriting `new URL()` into an asset URL.
+const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 
 afterEach(() => {
 	vi.restoreAllMocks();
@@ -12,18 +16,25 @@ afterEach(() => {
 	delete document.documentElement.dataset.theme;
 });
 
+test('THEME_KEY matches the pre-paint script in app.html', () => {
+	const html = read('../../app.html');
+	const keys = [...html.matchAll(/localStorage\.getItem\('([^']+)'\)/g)].map((m) => m[1]);
+	expect(keys).toEqual([THEME_KEY]);
+	expect(THEME_KEY).toBe('dd-theme');
+});
+
 test('ThemeToggle persists choice and sets data-theme', async () => {
 	render(ThemeToggle);
 	await fireEvent.click(screen.getByRole('button', { name: 'Dark' }));
 	expect(document.documentElement.dataset.theme).toBe('dark');
-	expect(localStorage.getItem('dd-theme')).toBe('dark');
+	expect(localStorage.getItem(THEME_KEY)).toBe('dark');
 	await fireEvent.click(screen.getByRole('button', { name: 'System' }));
 	expect(document.documentElement.dataset.theme).toBeUndefined();
-	expect(localStorage.getItem('dd-theme')).toBeNull();
+	expect(localStorage.getItem(THEME_KEY)).toBeNull();
 });
 
 test('ThemeToggle restores a saved choice', () => {
-	localStorage.setItem('dd-theme', 'light');
+	localStorage.setItem(THEME_KEY, 'light');
 	render(ThemeToggle);
 	expect(document.documentElement.dataset.theme).toBe('light');
 	expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');

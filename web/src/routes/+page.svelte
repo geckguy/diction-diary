@@ -1,55 +1,12 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { getHealth, keepLoginCheck, type HealthReport } from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
+	import { createHealth, NETWORK_ERROR } from '#lib/health.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
-	import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
 
-	// While something is failing (e.g. the model is still downloading), keep polling.
-	// Polls are shallow when they can be: a deep check can start a real `claude -p`
-	// login probe. They stay deep while the login check has not passed, because the
-	// backend answers "checking" until its startup probe finishes, and the user may
-	// log in after a failure; the backend caches the probe (at most one per 60 s).
-	const POLL_MS = 3000;
-
-	let report = $state<HealthReport | null>(null);
-	let error = $state<string | null>(null);
-
-	let seq = 0; // the latest check; older answers are dropped
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	let stopped = false;
-
-	function loginPending(r: HealthReport | null): boolean {
-		return r === null || r.checks.some((c) => c.name === 'claude_login' && !c.ok);
-	}
-
-	/** One check, then the next poll while anything fails. Re-check calls this too. */
-	async function check(deep: boolean) {
-		const mine = ++seq;
-		clearTimeout(timer);
-		try {
-			const next = await getHealth(deep);
-			if (mine !== seq) return;
-			report = keepLoginCheck(report, next);
-			error = null;
-		} catch (e) {
-			if (mine !== seq) return;
-			error = e instanceof Error ? e.message : String(e);
-		}
-		if (!stopped && (error !== null || !report?.ok)) {
-			timer = setTimeout(() => check(loginPending(report)), POLL_MS);
-		}
-	}
-
-	// onMount, not $effect: the poll loop reads `report`, which must not re-run it.
-	onMount(() => {
-		check(true);
-		return () => {
-			stopped = true;
-			clearTimeout(timer);
-		};
-	});
+	// Today is a placeholder until Task 7; for now it is the health gate.
+	const health = createHealth();
+	const showPanel = $derived(health.report !== null && !health.report.ok);
 </script>
 
 <svelte:head>
@@ -57,39 +14,78 @@
 </svelte:head>
 
 <div class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16">
-	<header class="flex flex-wrap items-center justify-between gap-4 border-b border-line py-4">
-		<p class="font-display text-step-1">Diction Diary</p>
-		<ThemeToggle />
-	</header>
-
 	<div class="spread">
 		<main class="min-w-0">
-			<h1 class="mt-12 mb-3 font-display text-step-5 leading-tight">Getting ready</h1>
-			<p class="mb-10 max-w-prose font-serif text-step-1 text-ink-2 italic">
-				Everything needed to record, transcribe and review, checked on this Mac.
-			</p>
-			{#if error !== null}
-				<p class="mb-6 border-l-2 border-accent pl-4">Could not reach the server: {error}</p>
-			{/if}
-			{#if report}
-				<HealthPanel {report} />
-			{:else if error === null}
-				<p class="text-ink-2">Checking…</p>
-			{/if}
-			<div class="mt-10">
-				<Button onclick={() => check(true)}>Re-check</Button>
+			<h1 class="mt-12 mb-3 font-display text-step-5 leading-tight">Today</h1>
+
+			<div class="mt-8 mb-10">
+				{#if health.canRecord}
+					<a href="/record" class="start">Start recording</a>
+				{:else}
+					<Button variant="primary" disabled>Start recording</Button>
+					{#if health.report !== null}
+						<p class="mt-3 text-ink-2">Recording is off until the checks below pass.</p>
+					{/if}
+				{/if}
 			</div>
+
+			{#if health.error !== null}
+				<p class="mb-6 border-l-2 border-accent pl-4">
+					{#if health.error === NETWORK_ERROR}
+						Could not reach the server.
+					{:else}
+						The server could not check health: {health.error}
+					{/if}
+				</p>
+			{/if}
+
+			{#if health.report === null}
+				{#if health.error === null}<p class="text-ink-2">Checking…</p>{/if}
+			{:else if showPanel}
+				<h2 class="mb-3 font-display text-step-3">Getting ready</h2>
+				{#if health.canRecord && health.coachWarning}
+					<p class="mb-6 max-w-prose">
+						You can record. The coach’s review waits until Claude works: each session keeps its
+						transcript and analysis, and gets a Re-run review button.
+					</p>
+				{/if}
+				<HealthPanel
+					report={health.report}
+					modelState={health.modelState}
+					onretrymodel={() => health.retryModel()}
+				/>
+			{/if}
+
+			{#if health.error !== null || showPanel}
+				<div class="mt-10">
+					<Button onclick={() => health.recheck()}>Re-check</Button>
+				</div>
+			{/if}
 		</main>
 		<aside class="margin" aria-label="Margin notes">
-			<MarginNote lead="Before your first session" title="Every check has to pass">
-				Recording stays off until ffmpeg, the transcription model, the data folder and your Claude
-				login all work. Each failing check says how to fix it.
+			<MarginNote lead="Before your first session" title="What recording needs">
+				Recording needs ffmpeg, the data folder and the transcription model. Your Claude login is
+				only needed for the coach’s review. Each failing check says how to fix it.
 			</MarginNote>
 		</aside>
 	</div>
 </div>
 
 <style>
+	.start {
+		display: inline-flex;
+		align-items: center;
+		font: 600 var(--step-0) / 1.2 var(--face-sans);
+		border-radius: var(--r-pill);
+		padding: var(--space-3) var(--space-5);
+		background: var(--accent);
+		color: var(--on-accent);
+		text-decoration: none;
+		transition: background-color var(--dur-1) var(--ease-out);
+	}
+	.start:hover {
+		background: var(--accent-hover);
+	}
 	.spread {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, var(--margin-col));
