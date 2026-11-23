@@ -146,9 +146,11 @@ All components use Svelte 5 runes with typed props, and they are exported from `
 
 `variant?: 'primary' | 'secondary' | 'quiet'` (default `'secondary'`), `recording?: boolean` (shows the dot), `children: Snippet`, plus any `<button>` attribute (`type` defaults to `"button"`).
 
+With `href?: string` it renders a link styled as a button, which carries every other attribute except `type` and `disabled`. A disabled one stays a real, disabled button, since a link cannot be disabled.
+
 Variants:
 
-- `primary` is the ember button, kept for recording actions (Start recording, Stop and submit).
+- `primary` is the ember button, kept for recording actions (Speak now, Start recording, Stop, Submit).
 - `secondary` is the everyday button.
 - `quiet` reads as an underlined link (Skip this topic, Redo).
 
@@ -203,10 +205,9 @@ LevelRing is a breathing ring with `role="meter"`, named "Microphone level", and
 
 `lead: string`, `title?: string`, `children?: Snippet`. The lead is a small italic in the reading face, the title is a larger reading-face italic, and the body is UI text.
 
+<!-- prettier-ignore -->
 ```svelte
-<MarginNote lead="Yesterday’s focus" title="Land the first sentence"
-	>Open with your claim.</MarginNote
->
+<MarginNote lead="Yesterday’s focus" title="Land the first sentence">Open with your claim.</MarginNote>
 ```
 
 ### Tag

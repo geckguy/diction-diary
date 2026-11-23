@@ -10,6 +10,7 @@
 		type TodayView
 	} from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
+	import { ownsKey } from '#lib/keys.ts';
 	import { createHealth, NETWORK_ERROR } from '#lib/health.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
@@ -122,14 +123,7 @@
 	/** Space presses Speak now, unless focus is somewhere that uses Space itself. */
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key !== ' ' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-		const t = e.target;
-		if (
-			t instanceof HTMLElement &&
-			(t.isContentEditable || t.closest('input, textarea, select, button, a, [contenteditable]'))
-		) {
-			return;
-		}
-		if (!canStart) return;
+		if (ownsKey(e.target, e.key) || !canStart) return;
 		e.preventDefault();
 		goto('/record');
 	}
