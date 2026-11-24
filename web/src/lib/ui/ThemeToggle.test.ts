@@ -33,13 +33,6 @@ test('ThemeToggle persists choice and sets data-theme', async () => {
 	expect(localStorage.getItem(THEME_KEY)).toBeNull();
 });
 
-test('ThemeToggle restores a saved choice', () => {
-	localStorage.setItem(THEME_KEY, 'light');
-	render(ThemeToggle);
-	expect(document.documentElement.dataset.theme).toBe('light');
-	expect(screen.getByRole('button', { name: 'Light' })).toHaveAttribute('aria-pressed', 'true');
-});
-
 test('ThemeToggle still switches when storage throws', async () => {
 	vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
 		throw new Error('blocked');

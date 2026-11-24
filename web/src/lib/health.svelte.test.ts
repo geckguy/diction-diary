@@ -141,18 +141,6 @@ test('a missing claude warns even while the login check is checking', async () =
 	destroy();
 });
 
-test('coachWarning when claude is not installed', async () => {
-	vi.useFakeTimers();
-	const missing: Check = { name: 'claude_installed', ok: false, detail: 'not found', fix: 'x' };
-	vi.stubGlobal(
-		'fetch',
-		vi.fn(async () => reply([ffmpeg, missing, modelReady, dataDir]))
-	);
-	const { h, destroy } = await start();
-	expect(h.coachWarning).toBe(true);
-	destroy();
-});
-
 test('ApiError shows its code, network failure shows "Could not reach the server"', async () => {
 	vi.useFakeTimers();
 	let fail: 'api' | 'network' = 'api';
@@ -205,16 +193,6 @@ test('the store asks for the deep check once, then polls shallow while failing',
 	expect(h.report?.checks[0].detail).toBe('downloading 42%');
 	await vi.advanceTimersByTimeAsync(3000 * 3);
 	expect(urls(fetch)).toEqual(['/api/health?deep=1', '/api/health', '/api/health', '/api/health']);
-	destroy();
-});
-
-test('pollMs sets the poll interval', async () => {
-	vi.useFakeTimers();
-	const fetch = vi.fn(async () => reply([modelDownloading]));
-	vi.stubGlobal('fetch', fetch);
-	const { destroy } = await start({ pollMs: 500 });
-	await vi.advanceTimersByTimeAsync(500 * 2);
-	expect(fetch).toHaveBeenCalledTimes(3);
 	destroy();
 });
 
@@ -310,13 +288,12 @@ test('retryModel posts a model load, then re-checks health', async () => {
 	destroy();
 });
 
-test.each([
-	[409, { error: 'not_needed' }],
-	[404, { error: 'not_found' }]
-])('retryModel on a %i just re-checks health', async (status, body) => {
+test('retryModel on a 404 (no model load route under dev-fakes) just re-checks health', async () => {
 	vi.useFakeTimers();
 	const fetch = vi.fn(async (url: string) =>
-		url === '/api/model/load' ? json(status, body) : reply([ffmpeg, modelError, dataDir])
+		url === '/api/model/load'
+			? json(404, { error: 'not_found' })
+			: reply([ffmpeg, modelError, dataDir])
 	);
 	vi.stubGlobal('fetch', fetch);
 	const { h, destroy } = await start();

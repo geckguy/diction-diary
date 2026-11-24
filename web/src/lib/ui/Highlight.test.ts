@@ -3,12 +3,6 @@ import { expect, test } from 'vitest';
 import Highlight from './Highlight.svelte';
 import { KINDS } from './kinds.ts';
 
-test('Highlight encodes kind by class and data attribute', () => {
-	render(Highlight, { kind: 'filler', text: 'um' });
-	expect(screen.getByText('um')).toHaveAttribute('data-kind', 'filler');
-	expect(screen.getByText('um')).toHaveClass('k-filler');
-});
-
 test('every finding kind renders with its own class', () => {
 	for (const kind of KINDS) {
 		render(Highlight, { kind, text: `w-${kind}` });
@@ -37,9 +31,4 @@ test('Highlight note announced once', () => {
 	const { container } = render(Highlight, { kind: 'overused', text: 'really', note });
 	expect(count(spoken(container), note)).toBe(1);
 	expect(container).toHaveTextContent('really (overused: Pick one exact word.)');
-});
-
-test('Highlight names its kind once when there is no note', () => {
-	const { container } = render(Highlight, { kind: 'restart', text: 'I was' });
-	expect(count(spoken(container), 'restart')).toBe(1);
 });

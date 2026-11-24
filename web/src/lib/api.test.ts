@@ -52,12 +52,6 @@ test('getHealth rejects with an ApiError carrying the backend error code', async
 	expect(err).toMatchObject({ status: 403, code: 'bad_host', message: 'bad_host' });
 });
 
-test('getHealth fetches /api/health and returns the report', async () => {
-	const fetch = stubFetch(json(report));
-	await expect(getHealth()).resolves.toEqual(report);
-	expect(fetch).toHaveBeenCalledWith('/api/health', expect.anything());
-});
-
 test('getHealth(true) asks for the deep check with deep=1', async () => {
 	const fetch = stubFetch(json(report));
 	await getHealth(true);

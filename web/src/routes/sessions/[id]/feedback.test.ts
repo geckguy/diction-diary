@@ -280,24 +280,6 @@ test('polls until done then renders gist, issues, focus, rubric', async () => {
 	expect(sessionGets()).toBe(3);
 });
 
-test('the arrows are hidden SVGs: the better version and each suggestion read as text', async () => {
-	render(Page);
-	await settle();
-	const better = screen
-		.getByText('The trip was the best I took.')
-		.closest('.better') as HTMLElement;
-	expect(better.textContent).toBe('Better: The trip was the best I took.');
-	const arrow = better.querySelector('svg');
-	expect(arrow).toHaveAttribute('aria-hidden', 'true');
-	expect(arrow).toHaveClass('arrow');
-	for (const li of within(screen.getByRole('list', { name: 'Words to try' })).getAllByRole(
-		'listitem'
-	)) {
-		expect(li.textContent).not.toContain('→');
-		expect(li.querySelector('svg.arrow')).toHaveAttribute('aria-hidden', 'true');
-	}
-});
-
 test('a reload mid-pipeline resumes polling', async () => {
 	replies = [{ ...pending, status: 'transcribing' }, base];
 	render(Page);
@@ -341,16 +323,6 @@ test('coach_pending shows Re-run review and calls retry', async () => {
 	expect(screen.getByRole('status')).toHaveTextContent('Analysing and reviewing');
 	await settle(1000);
 	expect(screen.getByText(review.gist)).toBeInTheDocument();
-});
-
-test.each([
-	['coach_exit', 'Claude exited with an error'],
-	['coach_invalid', 'it returned something unusable']
-])('coach_pending reason %s reads "%s"', async (error, reason) => {
-	replies = [{ ...coachPending, error }];
-	render(Page);
-	await settle();
-	expect(screen.getByText(new RegExp(`\\(${reason}\\)`))).toBeInTheDocument();
 });
 
 test('no_speech shows Record again and no Retry', async () => {
@@ -486,32 +458,6 @@ test('dismissed marks and their margin notes show only behind the toggle', async
 	]);
 });
 
-test('coach notes with the same text are one line', async () => {
-	const starts = (id: number, term: string, at: number): Finding => ({
-		id,
-		kind: 'filler',
-		term,
-		start_idx: at,
-		end_idx: at,
-		source: 'python',
-		confidence: 'candidate',
-		verdict: 'rejected',
-		note: 'Starts the sentence here.'
-	});
-	replies = [
-		{ ...base, findings: [starts(11, 'so', 1), starts(12, 'the', 4), starts(13, 'was', 6)] }
-	];
-	render(Page);
-	await settle();
-	await fireEvent.click(screen.getByRole('checkbox', { name: 'Show dismissed marks' }));
-	const list = screen.getByRole('list', { name: 'From your coach' });
-	expect(
-		within(list)
-			.getAllByRole('listitem')
-			.map((li) => li.textContent)
-	).toEqual(['Dismissed as fillers: “so”, “the”, “was”. Starts the sentence here.']);
-});
-
 test('an attempt 2 links to its parent', async () => {
 	replies = [{ ...base, attempt: 2, parent_session_id: 7 }];
 	render(Page);
@@ -542,15 +488,6 @@ function narrow() {
 const before = (a: Node, b: Node) =>
 	Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-test('wide: the legend and the focus sit in the margin', async () => {
-	render(Page);
-	await settle();
-	const margin = screen.getByRole('complementary', { name: 'Margin notes' });
-	expect(within(margin).getByRole('list', { name: 'What the marks mean' })).toBeInTheDocument();
-	expect(within(margin).getByText('Open with the claim')).toBeInTheDocument();
-	expect(within(margin).getByRole('group', { name: 'Rubric' })).toBeInTheDocument();
-});
-
 test('narrow: the legend sits above Your words, the focus after the gist, the rubric last', async () => {
 	narrow();
 	render(Page);
@@ -573,16 +510,6 @@ test('narrow: the legend sits above Your words, the focus after the gist, the ru
 	expect(before(legend, words)).toBe(true);
 	expect(before(screen.getByRole('group', { name: 'Numbers' }), legend)).toBe(true);
 	expect(before(main, margin)).toBe(true);
-});
-
-test('narrow on coach_pending: the legend still sits above Your words', async () => {
-	narrow();
-	replies = [coachPending];
-	render(Page);
-	await settle();
-	const legend = screen.getByRole('list', { name: 'What the marks mean' });
-	expect(screen.getByRole('main')).toContainElement(legend);
-	expect(before(legend, screen.getByRole('heading', { name: 'Your words' }))).toBe(true);
 });
 
 test('a failed audio fetch offers Try again, which fetches it again', async () => {

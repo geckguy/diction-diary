@@ -71,7 +71,13 @@ describe('tokens.css', () => {
 	test('every light colour has a dark value', () => {
 		expect(Object.keys(dark).sort()).toEqual(Object.keys(light).sort());
 	});
-	test.each(rows)('$theme: $fg $fgHex on $bg $bgHex = $r (needs $min)', ({ r, min }) => {
-		expect(Number(r)).toBeGreaterThanOrEqual(min);
+	test('every text and mark colour meets its contrast minimum in both themes', () => {
+		const low = rows
+			.filter(({ r, min }) => !(Number(r) >= min))
+			.map(
+				({ theme, fg, fgHex, bg, bgHex, r, min }) =>
+					`${theme}: ${fg} ${fgHex} on ${bg} ${bgHex} = ${r} (needs ${min})`
+			);
+		expect(low).toEqual([]);
 	});
 });

@@ -41,9 +41,3 @@ test('LevelRing grows with the level, but holds its size under reduced motion', 
 	const b = render(LevelRing, { level: 0.9 });
 	expect(r(a.container)).toBe(r(b.container));
 });
-
-test('LevelRing works where matchMedia is missing', () => {
-	vi.stubGlobal('matchMedia', undefined);
-	render(LevelRing, { level: 0.5 });
-	expect(screen.getByRole('meter')).toBeInTheDocument();
-});

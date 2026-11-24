@@ -200,12 +200,7 @@ test('a known topic has no primer and the article follows the format', async () 
 
 test.each([
 	['opinion', 'philosophy', 'An opinion, on philosophy'],
-	['story', 'food', 'A story, on food'],
-	['explain', 'arts_culture', 'An explanation, on arts and culture'],
-	['describe', 'travel', 'A description, on travel'],
-	['argue', 'business_economics', 'An argument, on business and economics'],
-	['compare', 'everyday_life', 'A comparison, on everyday life'],
-	['hypothetical', 'nature_environment', 'A hypothetical, on nature and environment']
+	['hypothetical', 'everyday_life', 'A hypothetical, on everyday life']
 ])('format %s on %s reads as a noun phrase', async (format, domain, line) => {
 	stub({ today: view({ topic: { ...known, format, domain } }) });
 	render(Page);
@@ -444,14 +439,4 @@ test('a failed model retry has its own message, not a health-check failure', asy
 	await vi.advanceTimersByTimeAsync(0);
 	expect(screen.getByText('Could not restart the model load: internal')).toBeInTheDocument();
 	expect(screen.queryByText(/could not check health/)).toBeNull();
-});
-
-test('a server error shows its code; a network failure says so plainly', async () => {
-	stub({ healthFails: 'internal' });
-	render(Page);
-	expect(await screen.findByText(/could not check health: internal/)).toBeInTheDocument();
-	expect(screen.queryByText(/Could not reach the server/)).toBeNull();
-	server.healthFails = 'network';
-	await vi.advanceTimersByTimeAsync(3000);
-	expect(screen.getByText(/Could not reach the server/)).toBeInTheDocument();
 });

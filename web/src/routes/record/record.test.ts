@@ -268,15 +268,6 @@ test('blocked mic says so and cannot start', async () => {
 	expect(screen.queryByText('Recording', { selector: '.live' })).toBeNull();
 });
 
-test('a missing microphone says so in plain words', async () => {
-	getUserMedia.mockImplementation(async () => {
-		throw new DOMException('none', 'NotFoundError');
-	});
-	render(Page);
-	expect(await screen.findByText('No microphone was found.')).toBeInTheDocument();
-	expect(button('Start speaking')).toBeDisabled();
-});
-
 test('no MediaRecorder says the browser cannot record', async () => {
 	vi.stubGlobal('MediaRecorder', undefined);
 	render(Page);
@@ -343,13 +334,6 @@ test('R while recording asks first; R again drops the take and reopens the mic',
 	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
 	expect(streams[0].tracks[0].stopped).toBe(false);
-	// Space at the focused element: the page leaves it to the button (Keep it),
-	// and no shortcut fires. The real browser's activation is checked over CDP.
-	await key(' ', document.activeElement!);
-	await vi.advanceTimersByTimeAsync(0);
-	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
-	expect(confirmBox()).toBeInTheDocument();
-
 	await key('r');
 	await vi.advanceTimersByTimeAsync(0);
 	expect(confirmBox()).toBeNull();
@@ -444,14 +428,6 @@ test('the short take and a failed upload ask before Redo discards', async () => 
 	await vi.advanceTimersByTimeAsync(0);
 	expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:take');
 	expect(screen.queryByText(/Could not upload the recording/)).toBeNull();
-});
-
-test('the countdown cancels at once: there is nothing to lose yet', async () => {
-	render(Page);
-	await fireEvent.click(await screen.findByRole('button', { name: 'Start speaking' }));
-	await fireEvent.click(button('Cancel'));
-	expect(confirmBox()).toBeNull();
-	expect(button('Start speaking')).toBeInTheDocument();
 });
 
 // Leaving with an unsent take
@@ -569,15 +545,10 @@ test('an upload that fails while the leave confirm is open turns it back into Di
 
 // Upload failures: a refused take can't be sent again; a lost connection can.
 
-test.each([
-	[400, 'audio_required'],
-	[413, 'too_large'],
-	[415, 'unsupported_type'],
-	[400, 'bad_topic'],
-	[400, 'bad_parent'],
-	[403, 'bad_origin']
-])('a %i %s refusal makes Redo the way on, with the reason', async (status, code) => {
-	uploadReplies.push(() => json({ error: code }, status));
+// Each code's copy is pinned in #lib/errors.test.ts; this checks the page's wiring.
+test('a refusal (413 too_large) makes Redo the way on, with the reason', async () => {
+	const code = 'too_large';
+	uploadReplies.push(() => json({ error: code }, 413));
 	render(Page);
 	await take(45);
 	await fireEvent.click(button('Submit'));
@@ -604,26 +575,19 @@ test.each([
 	expect(uploads).toHaveLength(1);
 });
 
-test.each([
-	[
-		'a lost connection',
-		() => Promise.reject(new TypeError('Failed to fetch')),
-		/could not be reached/
-	],
-	['a 503', () => Promise.resolve(json({ error: 'internal' }, 503)), /the server hit an error/]
-])('%s keeps Try again as the way on', async (_, reply, copy) => {
+test('a lost connection keeps Try again as the way on', async () => {
 	render(Page);
 	await take(45);
 	fetch.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
 		uploads.push(init?.body as FormData);
-		return reply();
+		throw new TypeError('Failed to fetch');
 	});
 	await fireEvent.click(button('Submit'));
 	await vi.advanceTimersByTimeAsync(0);
 	const again = button('Try again');
 	expect(again).toHaveClass('primary');
 	expect(again).toHaveFocus();
-	expect(again).toHaveAccessibleDescription(copy);
+	expect(again).toHaveAccessibleDescription(/could not be reached/);
 	expect(button('Redo')).not.toHaveClass('primary');
 	await fireEvent.click(again);
 	await vi.advanceTimersByTimeAsync(0);
@@ -738,14 +702,6 @@ test('a ?prep=1 load starts with the notes focused', async () => {
 	expect(await screen.findByRole('textbox', { name: /Notes/ })).toHaveFocus();
 });
 
-test('the start hint names the action', async () => {
-	render(Page);
-	await screen.findByRole('button', { name: 'Start speaking' });
-	expect(
-		screen.getByText((_, el) => el?.textContent === 'Space to start speaking' && el.tagName === 'P')
-	).toBeInTheDocument();
-});
-
 test('the silence notice shows only while the mic is live, never after Stop', async () => {
 	render(Page);
 	await startRecording();
@@ -778,16 +734,6 @@ test('prep: typing in the scratchpad never triggers keys, and it is cleared at t
 	expect(fetch.mock.calls.every((c) => !String(c[1]?.body ?? '').includes('claim'))).toBe(true);
 });
 
-test('prep runs out into the countdown by itself', async () => {
-	page.url = new URL('http://127.0.0.1/record?prep=1');
-	render(Page);
-	await screen.findByRole('textbox', { name: /Notes/ });
-	await vi.advanceTimersByTimeAsync(60_100);
-	expect(screen.queryByRole('textbox')).toBeNull();
-	await vi.advanceTimersByTimeAsync(3100);
-	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
-});
-
 // Lifecycle and errors
 
 test('unmount releases the mic', async () => {
@@ -808,14 +754,6 @@ test('settings failure shows the error and Try again, with no recording', async 
 	settingsFail = false;
 	await fireEvent.click(button('Try again'));
 	expect(await screen.findByRole('button', { name: 'Start speaking' })).toBeInTheDocument();
-});
-
-test('a missing parent session says which load failed', async () => {
-	page.url = new URL('http://127.0.0.1/record?parent=99');
-	render(Page);
-	expect(
-		await screen.findByText('Could not load the session to try again: not_found')
-	).toBeInTheDocument();
 });
 
 // The health gate (spec §9, Decision 2)

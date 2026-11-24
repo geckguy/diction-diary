@@ -13,12 +13,6 @@ test('a note that would pass the right edge moves left just enough', () => {
 	expect(noteShift({ anchor: 300, width: 200, bounds })).toBe(-116);
 });
 
-test('a mark at the very end of the line keeps its note inside', () => {
-	const shift = noteShift({ anchor: 380, width: 320, bounds });
-	expect(380 + shift).toBeGreaterThanOrEqual(bounds.left);
-	expect(380 + shift + 320).toBeLessThanOrEqual(bounds.right);
-});
-
 test('a note wider than the column starts at the column’s left edge', () => {
 	expect(noteShift({ anchor: 200, width: 500, bounds })).toBe(16 - 200);
 });

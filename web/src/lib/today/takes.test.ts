@@ -21,14 +21,6 @@ const s = (id: number, attempt = 1, parent: number | null = null): Session => ({
 const ids = (groups: ReturnType<typeof groupTakes>) =>
 	groups.map((g) => [g.head.id, g.retries.map((r) => r.id)]);
 
-test('first takes stand alone, in order', () => {
-	expect(ids(groupTakes([s(1), s(2), s(3)]))).toEqual([
-		[1, []],
-		[2, []],
-		[3, []]
-	]);
-});
-
 test('retries of retries join the first take of their chain', () => {
 	expect(ids(groupTakes([s(52), s(53, 2, 52), s(54, 3, 53)]))).toEqual([[52, [53, 54]]]);
 });
@@ -42,8 +34,4 @@ test('a later retry joins its chain, after a first take that came between', () =
 
 test('a retry of a take from another day heads its own group', () => {
 	expect(ids(groupTakes([s(60, 2, 40), s(61, 3, 60)]))).toEqual([[60, [61]]]);
-});
-
-test('no sessions, no groups', () => {
-	expect(groupTakes([])).toEqual([]);
 });

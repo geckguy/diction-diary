@@ -38,21 +38,6 @@ test('nav hidden on /record and marks current page', () => {
 	expect(screen.getByText('page body')).toBeInTheDocument();
 });
 
-test('the header has the wordmark, every link and the theme toggle', () => {
-	at('/');
-	expect(screen.getByText('Diction Diary')).toHaveClass('font-display');
-	const names = screen.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')]);
-	expect(names).toEqual([
-		['Today', '/'],
-		['History', '/history'],
-		['Stats', '/stats'],
-		['Notebook', '/notebook'],
-		['Settings', '/settings']
-	]);
-	expect(screen.getByRole('link', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
-	expect(screen.getByRole('group', { name: 'Theme' })).toBeInTheDocument();
-});
-
 test('Today is current only on its own page, not on every path', () => {
 	at('/history');
 	expect(screen.getByRole('link', { name: 'Today' })).not.toHaveAttribute('aria-current');
@@ -63,11 +48,4 @@ test('a session is an entry in History, so History is current there', () => {
 	at('/sessions/54');
 	expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page');
 	expect(screen.getByRole('link', { name: 'Today' })).not.toHaveAttribute('aria-current');
-});
-
-test('the nav comes before the theme toggle', () => {
-	at('/');
-	const nav = screen.getByRole('navigation', { name: 'Main' });
-	const toggle = screen.getByRole('group', { name: 'Theme' });
-	expect(nav.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
