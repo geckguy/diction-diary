@@ -10,23 +10,27 @@
 		retrySession,
 		type ReviewResponse,
 		type SessionDetail,
-		type SessionStatus,
-		type Word
+		type SessionStatus
 	} from '#lib/api.ts';
 	import { NETWORK_ERROR } from '#lib/health.svelte.ts';
-	import { displayToken, segments, type Mark, type Segment } from '#lib/feedback/marks.ts';
+	import { segments } from '#lib/feedback/marks.ts';
+	import { coachNotes } from '#lib/feedback/notes.ts';
+	import Transcript from '#lib/feedback/Transcript.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import Highlight from '#lib/ui/Highlight.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Legend from '#lib/ui/Legend.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
-	import { KINDS, kindInfo, mmss } from '#lib/ui/kinds.ts';
+	import { KINDS, mmss } from '#lib/ui/kinds.ts';
+	import { mediaQuery } from '#lib/ui/media.svelte.ts';
 	import { reducedMotion } from '#lib/ui/motion.svelte.ts';
 
 	const POLL_MS = 1000;
 	const PENDING: SessionStatus[] = ['recorded', 'transcribing', 'analysing'];
 
 	const motion = reducedMotion();
+	/** The single-column layout (the CSS breakpoint below). The legend and the focus
+	 * then render in the main column, where they are read, instead of the margin. */
+	const narrow = mediaQuery('(max-width: 760px)');
 
 	const idParam = $derived(page.params.id ?? '');
 
@@ -41,8 +45,6 @@
 	let showRejected = $state(false);
 	let retrying = $state(false);
 	let retryError = $state<string | null>(null);
-	/** The mark whose note Escape dismissed, until it loses focus or the pointer. */
-	let dismissed = $state<number | null>(null);
 
 	// Loop state, not reactive. `gen` changes when the session changes or the page
 	// unmounts, so answers for an older one are dropped.
@@ -154,11 +156,7 @@
 	const segs = $derived(session ? segments(words, session.findings, { showRejected }) : []);
 	const hasRejected = $derived(session?.findings.some((f) => f.verdict === 'rejected') ?? false);
 	const shownKinds = $derived(KINDS.filter((k) => segs.some((s) => s.display?.kind === k)));
-	const coachNotes = $derived(
-		session?.findings.filter(
-			(f) => (f.verdict === 'rejected' || f.verdict === 'added') && f.note
-		) ?? []
-	);
+	const notes = $derived(session ? coachNotes(session.findings, { showRejected }) : []);
 	const playable = $derived(audioState === 'ready');
 
 	function seek(t: number) {
@@ -167,14 +165,9 @@
 		audioEl.play()?.catch(() => {});
 	}
 
-	/** One handler for every word: a click plays from that word. Keyboard users get a
-	 * tab stop per mark (Enter plays from its first word) and the audio controls,
-	 * rather than one tab stop per word. */
-	function onTranscriptClick(e: MouseEvent) {
-		if (!playable || !(e.target instanceof Element)) return;
-		const el = e.target.closest<HTMLElement>('[data-idx]');
-		const w = el ? byIndex.get(Number(el.dataset.idx)) : undefined;
-		if (w) seek(w.start);
+	function playFrom(index: number) {
+		const w = byIndex.get(index);
+		if (playable && w) seek(w.start);
 	}
 
 	type Issue = ReviewResponse['issues'][number];
@@ -197,34 +190,6 @@
 		transcriptEl
 			?.querySelector(`[data-idx="${w.index}"]`)
 			?.scrollIntoView?.({ block: 'center', behavior: motion.reduced ? 'auto' : 'smooth' });
-	}
-
-	const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-	const VERDICT: Record<Mark['state'], string> = {
-		confirmed: 'coach confirmed',
-		added: 'added by the coach',
-		rejected: 'coach dismissed it',
-		unreviewed: 'not reviewed'
-	};
-
-	/** One line of a mark's note: who flagged it, what the coach said, and why. */
-	function markLine(m: Mark): string {
-		const head = `${capital(kindInfo[m.kind].label)} “${m.term}”`;
-		let body: string;
-		if (m.source === 'llm') {
-			body = 'added by the coach.';
-		} else {
-			const f = session?.findings.find((x) => x.id === m.findingId);
-			const flag =
-				f?.confidence === 'high'
-					? 'flagged by Python, high confidence'
-					: f?.confidence === 'candidate'
-						? 'flagged by Python as a candidate'
-						: 'flagged by Python';
-			body = `${flag}; ${VERDICT[m.state]}.`;
-		}
-		return `${head}: ${body}${m.note ? ` ${m.note}` : ''}`;
 	}
 
 	// The rest of the page
@@ -251,7 +216,8 @@
 			duration: session.duration_s ?? py.duration_s ?? null,
 			wpm: py.wpm ?? null,
 			fillers: confirmed ?? py.fillers_certain_per_min ?? null,
-			fillersLabel: confirmed !== undefined ? 'Fillers per min' : 'Certain fillers per min',
+			/** The figure is the analyser's count of certain fillers, not the coach's. */
+			analyserOnly: confirmed === undefined,
 			pause: py.longest_pause_s ?? null
 		};
 	});
@@ -287,39 +253,21 @@
 	<title>{session?.topic?.prompt ?? 'Session'} · Diction Diary</title>
 </svelte:head>
 
-{#snippet word(w: Word)}
-	{@const tok = displayToken(w.text)}
-	{#if tok.nonspeech}<span class="nonspeech" data-idx={w.index}>({tok.text})</span>{:else}<span
-			data-idx={w.index}>{tok.text}</span
-		>{/if}
+<!-- The legend and the focus render once: in the margin when wide, and in the
+     main column when narrow, where the reader needs them (critique F3). -->
+{#snippet legend()}
+	{#if shownKinds.length > 0}
+		<div class="legend-note">
+			<p class="lead">How the marks read</p>
+			<Legend kinds={shownKinds} />
+		</div>
+	{/if}
 {/snippet}
 
-{#snippet segment(sg: Segment)}
-	{#if sg.pauseBefore !== null}<span class="pause" aria-hidden="true"
-			>·{fixed1(sg.pauseBefore)}s</span
-		><span class="sr-only">(pause, {fixed1(sg.pauseBefore)} seconds)</span>{' '}{/if}
-	{#if sg.display}
-		{@const first = sg.words[0].index}
-		<button
-			type="button"
-			class="seg"
-			data-idx={first}
-			data-state={sg.display.state}
-			data-dismissed={dismissed === first ? '' : undefined}
-			onkeydown={(e) => {
-				if (e.key === 'Escape') dismissed = first;
-			}}
-			onblur={() => (dismissed = null)}
-			onmouseleave={() => (dismissed = null)}
-			><Highlight kind={sg.display.kind} announce={false}
-				>{#each sg.words as w, i (w.index)}{#if i > 0}{' '}{/if}{@render word(w)}{/each}</Highlight
-			><span class="note"
-				>{#each sg.marks as m, i (i)}<span class="note-line">{markLine(m)}</span>{/each}</span
-			></button
-		>
-	{:else}
-		{@render word(sg.words[0])}
-	{/if}
+{#snippet focus(r: ReviewResponse)}
+	<MarginNote lead="Tomorrow’s focus" title={r.focus_next.title}>
+		{r.focus_next.instruction}
+	</MarginNote>
 {/snippet}
 
 <div class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16">
@@ -395,7 +343,10 @@
 								'it returned something unusable'}). The marks and numbers below are the analyser’s
 							alone.
 						</p>
-						<Button onclick={retry} disabled={retrying}>Re-run review</Button>
+						<div class="notice-actions">
+							<Button onclick={retry} disabled={retrying}>Re-run review</Button>
+							<Button variant="quiet" href="/record?parent={s.id}">Try again</Button>
+						</div>
 					</section>
 				{/if}
 
@@ -405,6 +356,9 @@
 
 				{#if review}
 					<p class="gist">{review.gist}</p>
+					{#if narrow.matches}
+						<div class="focus-inline">{@render focus(review)}</div>
+					{/if}
 
 					<h2 id="h-issues">What to change</h2>
 					<ol class="issues" aria-labelledby="h-issues">
@@ -469,8 +423,11 @@
 								<dd>{numbers.wpm === null ? '—' : Math.round(numbers.wpm)}</dd>
 							</div>
 							<div>
-								<dt>{numbers.fillersLabel}</dt>
+								<dt>Fillers per min</dt>
 								<dd>{numbers.fillers === null ? '—' : fixed1(numbers.fillers)}</dd>
+								{#if numbers.analyserOnly && numbers.fillers !== null}
+									<dd class="caption">Analyser count; the coach hasn’t reviewed it yet.</dd>
+								{/if}
 							</div>
 							<div>
 								<dt>Longest pause</dt>
@@ -481,6 +438,9 @@
 				{/if}
 
 				{#if shows && s.transcript}
+					{#if narrow.matches}
+						<div class="legend-inline">{@render legend()}</div>
+					{/if}
 					<h2>Your words</h2>
 					<div class="player">
 						{#if audioState === 'ready' && audioUrl}
@@ -504,18 +464,13 @@
 							</label>
 						{/if}
 					</div>
-					<!-- The click is delegated from every word. Keyboard users reach each mark
-					     as a button, and the recording through its own controls. -->
-					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-					<div
-						class="transcript"
-						class:playable
-						data-testid="transcript"
-						bind:this={transcriptEl}
-						onclick={onTranscriptClick}
-					>
-						{#each segs as sg, i (i)}{#if i > 0}{' '}{/if}{@render segment(sg)}{/each}
-					</div>
+					<Transcript
+						segments={segs}
+						findings={s.findings}
+						{playable}
+						onword={playFrom}
+						bind:el={transcriptEl}
+					/>
 				{/if}
 
 				{#if s.status === 'done'}
@@ -532,25 +487,18 @@
 
 			{#if shows}
 				<aside class="margin" aria-label="Margin notes">
-					{#if shownKinds.length > 0}
-						<div>
-							<p class="lead">How the marks read</p>
-							<Legend kinds={shownKinds} />
-						</div>
-					{/if}
-					{#if coachNotes.length > 0}
+					{#if !narrow.matches}{@render legend()}{/if}
+					{#if notes.length > 0}
 						<MarginNote lead="From your coach">
-							<ul class="plain coach-notes">
-								{#each coachNotes as f, i (i)}
-									<li>“{f.term}”, {f.verdict === 'rejected' ? 'dismissed' : 'added'}: {f.note}</li>
+							<ul class="plain coach-notes" aria-label="From your coach">
+								{#each notes as n (n.text)}
+									<li>{n.text}</li>
 								{/each}
 							</ul>
 						</MarginNote>
 					{/if}
 					{#if review}
-						<MarginNote lead="Tomorrow’s focus" title={review.focus_next.title}>
-							{review.focus_next.instruction}
-						</MarginNote>
+						{#if !narrow.matches}{@render focus(review)}{/if}
 						<div role="group" aria-labelledby="rubric-lead">
 							<p id="rubric-lead" class="lead">Rubric</p>
 							<dl class="rubric">
@@ -681,6 +629,12 @@
 		border-left: 2px solid var(--accent);
 		margin-bottom: var(--space-6);
 	}
+	.notice-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3) var(--space-5);
+	}
 
 	/* The review */
 	.gist {
@@ -759,6 +713,27 @@
 		font: 400 var(--step-1) / var(--leading-ui) var(--face-display);
 		font-variant-numeric: tabular-nums lining-nums;
 	}
+	/* Where the fillers figure came from, when the coach hasn't confirmed it. */
+	.numbers dd.caption {
+		max-width: 16ch;
+		margin-top: var(--space-1);
+		font: 400 var(--step--2) / var(--leading-ui) var(--face-serif);
+		color: var(--ink-2);
+	}
+	@media (width < 480px) {
+		.numbers dl {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	/* The legend and the focus, when the margin folds under the main column. */
+	.focus-inline {
+		margin-bottom: var(--space-7);
+	}
+	.legend-inline {
+		margin-top: var(--space-7);
+	}
 
 	/* The transcript */
 	.player {
@@ -779,85 +754,6 @@
 	}
 	.toggle input {
 		accent-color: var(--ink);
-	}
-	.transcript {
-		font: 400 var(--step-1) / var(--leading-read) var(--face-serif);
-		text-wrap: pretty;
-	}
-	.transcript.playable :global([data-idx]) {
-		cursor: pointer;
-	}
-	.transcript.playable :global(span[data-idx]:hover) {
-		background: color-mix(in oklab, var(--ink) 8%, transparent);
-		border-radius: var(--r-sm);
-	}
-	.nonspeech {
-		font-size: var(--step--1);
-		color: var(--ink-3);
-	}
-	.pause {
-		font-size: var(--step--2);
-		color: var(--ink-3);
-	}
-	.seg {
-		position: relative;
-		display: inline;
-		font: inherit;
-		color: inherit;
-		background: none;
-		border: 0;
-		padding: 0;
-		margin: 0;
-		text-align: inherit;
-		cursor: default;
-	}
-	.seg[data-state='rejected'] {
-		color: var(--ink-2);
-	}
-	.seg[data-state='rejected'] :global(.hl) {
-		text-decoration-color: var(--ink-3);
-	}
-	/* A mark's note is part of its button's name, so it is read once; it stays in
-	   the accessibility tree, visually hidden until hover or keyboard focus. */
-	.note {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-		white-space: nowrap;
-	}
-	.seg:hover .note,
-	.seg:focus-visible .note {
-		left: 0;
-		top: calc(100% + var(--space-1));
-		z-index: 10;
-		display: grid;
-		gap: var(--space-1);
-		width: max-content;
-		max-width: min(20rem, calc(100vw - 2rem));
-		height: auto;
-		overflow: visible;
-		clip-path: none;
-		white-space: normal;
-		padding: var(--space-2) var(--space-3);
-		background: var(--raised);
-		color: var(--ink);
-		border: 1px solid var(--border);
-		border-radius: var(--r-md);
-		font: 400 var(--step--1) / var(--leading-ui) var(--face-serif);
-		text-align: left;
-	}
-	.seg[data-dismissed] .note {
-		width: 1px;
-		height: 1px;
-		padding: 0;
-		border: 0;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
-	.note-line {
-		display: block;
 	}
 	.actions {
 		display: flex;

@@ -255,6 +255,8 @@ test('polls until done then renders gist, issues, focus, rubric', async () => {
 	expect(numbers).toHaveTextContent('132');
 	expect(numbers).toHaveTextContent('1.3');
 	expect(numbers).toHaveTextContent('1.4 s');
+	expect(within(numbers).getByText('Fillers per min')).toBeInTheDocument();
+	expect(numbers).not.toHaveTextContent(/Analyser count/);
 	// progress is empty, so hidden
 	expect(screen.queryByRole('heading', { name: 'Progress' })).toBeNull();
 	expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute(
@@ -303,11 +305,21 @@ test('coach_pending shows Re-run review and calls retry', async () => {
 	).toBeInTheDocument();
 	// the transcript and numbers still show, with the analyser's own filler rate
 	expect(screen.getByRole('group', { name: 'Numbers' })).toHaveTextContent('0.6');
-	expect(screen.getByText('Certain fillers per min')).toBeInTheDocument();
+	expect(screen.getByText('Fillers per min')).toBeInTheDocument();
+	expect(screen.queryByText('Certain fillers per min')).toBeNull();
+	expect(screen.getByRole('group', { name: 'Numbers' })).toHaveTextContent(
+		/Analyser count; the coach hasn.t reviewed it yet\./
+	);
 	expect(screen.getByRole('list', { name: 'What the marks mean' })).toBeInTheDocument();
 	const hedge = screen.getByRole('button', { name: /hedge/i });
 	expect(hedge).toHaveTextContent('not reviewed');
-	expect(screen.queryByRole('link', { name: 'Try again' })).toBeNull();
+	// a fresh take is offered beside Re-run review
+	const notice = screen.getByRole('region', { name: 'Review pending' });
+	expect(within(notice).getByRole('button', { name: 'Re-run review' })).toBeInTheDocument();
+	expect(within(notice).getByRole('link', { name: 'Try again' })).toHaveAttribute(
+		'href',
+		'/record?parent=42'
+	);
 
 	await settle(5000);
 	expect(sessionGets()).toBe(1);
@@ -413,7 +425,11 @@ test('a mark is one focusable unit whose note lists every finding, announced onc
 	const um = screen.getByRole('button', { name: /filler/i });
 	expect(um).toHaveTextContent('um');
 	expect(um.querySelector('mark')).toHaveClass('k-filler');
-	expect(um).toHaveTextContent(/flagged by Python, high confidence/);
+	expect(um).toHaveTextContent(/found automatically \(sure\)/);
+	expect(um).not.toHaveTextContent(/python/i);
+	expect(screen.getByRole('button', { name: /hedge/i })).toHaveTextContent(
+		/found automatically \(sure\); not reviewed/
+	);
 	expect(um).toHaveTextContent(/coach confirmed/);
 	expect(um.textContent?.match(/filler/gi)).toHaveLength(1);
 
@@ -431,18 +447,52 @@ test('[UM] reads um, [breath] is muted, and a long silence shows a marker', asyn
 	expect(within(transcript).getByText('·1.4s')).toBeInTheDocument();
 });
 
-test('dismissed marks show only behind the toggle; their notes stay in the margin', async () => {
+test('dismissed marks and their margin notes show only behind the toggle', async () => {
 	render(Page);
 	await settle();
 	expect(screen.queryByRole('button', { name: /starter/i })).toBeNull();
 	const margin = screen.getByRole('complementary', { name: 'Margin notes' });
-	expect(margin).toHaveTextContent('‘So’ starts the story here.');
-	expect(margin).toHaveTextContent('Pick a sharper word.');
+	const notes = () =>
+		within(within(margin).getByRole('list', { name: 'From your coach' }))
+			.getAllByRole('listitem')
+			.map((li) => li.textContent);
+	expect(notes()).toEqual(['Added as overused words: “great”. Pick a sharper word.']);
+	expect(margin).not.toHaveTextContent('‘So’ starts the story here.');
 	expect(within(margin).getByRole('list', { name: 'What the marks mean' })).toBeInTheDocument();
 
 	await fireEvent.click(screen.getByRole('checkbox', { name: 'Show dismissed marks' }));
 	const so = screen.getByRole('button', { name: /starter/i });
 	expect(so).toHaveTextContent(/coach dismissed it/);
+	expect(notes()).toEqual([
+		'Dismissed as starters: “so”. ‘So’ starts the story here.',
+		'Added as overused words: “great”. Pick a sharper word.'
+	]);
+});
+
+test('coach notes with the same text are one line', async () => {
+	const starts = (id: number, term: string, at: number): Finding => ({
+		id,
+		kind: 'filler',
+		term,
+		start_idx: at,
+		end_idx: at,
+		source: 'python',
+		confidence: 'candidate',
+		verdict: 'rejected',
+		note: 'Starts the sentence here.'
+	});
+	replies = [
+		{ ...base, findings: [starts(11, 'so', 1), starts(12, 'the', 4), starts(13, 'was', 6)] }
+	];
+	render(Page);
+	await settle();
+	await fireEvent.click(screen.getByRole('checkbox', { name: 'Show dismissed marks' }));
+	const list = screen.getByRole('list', { name: 'From your coach' });
+	expect(
+		within(list)
+			.getAllByRole('listitem')
+			.map((li) => li.textContent)
+	).toEqual(['Dismissed as fillers: “so”, “the”, “was”. Starts the sentence here.']);
 });
 
 test('an attempt 2 links to its parent', async () => {
@@ -461,4 +511,80 @@ test('an unknown session says so', async () => {
 	render(Page);
 	await settle();
 	expect(screen.getByText('There is no session 999.')).toBeInTheDocument();
+});
+
+/** Makes `(max-width: 760px)` match, as on a phone. */
+function narrow() {
+	vi.stubGlobal('matchMedia', (q: string) => ({
+		matches: q === '(max-width: 760px)',
+		media: q,
+		addEventListener: () => {},
+		removeEventListener: () => {}
+	}));
+}
+const before = (a: Node, b: Node) =>
+	Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+test('wide: the legend and the focus sit in the margin', async () => {
+	render(Page);
+	await settle();
+	const margin = screen.getByRole('complementary', { name: 'Margin notes' });
+	expect(within(margin).getByRole('list', { name: 'What the marks mean' })).toBeInTheDocument();
+	expect(within(margin).getByText('Open with the claim')).toBeInTheDocument();
+	expect(within(margin).getByRole('group', { name: 'Rubric' })).toBeInTheDocument();
+});
+
+test('narrow: the legend sits above Your words, the focus after the gist, the rubric last', async () => {
+	narrow();
+	render(Page);
+	await settle();
+	const main = screen.getByRole('main');
+	const margin = screen.getByRole('complementary', { name: 'Margin notes' });
+	// one copy of each, in reading order
+	const legend = screen.getByRole('list', { name: 'What the marks mean' });
+	const focus = screen.getByText('Open with the claim');
+	expect(main).toContainElement(legend);
+	expect(main).toContainElement(focus);
+	expect(margin).toContainElement(screen.getByRole('group', { name: 'Rubric' }));
+	expect(margin).toContainElement(screen.getByRole('list', { name: 'From your coach' }));
+
+	const gist = screen.getByText(review.gist);
+	const issues = screen.getByRole('heading', { name: 'What to change' });
+	const words = screen.getByRole('heading', { name: 'Your words' });
+	expect(before(gist, focus)).toBe(true);
+	expect(before(focus, issues)).toBe(true);
+	expect(before(legend, words)).toBe(true);
+	expect(before(screen.getByRole('group', { name: 'Numbers' }), legend)).toBe(true);
+	expect(before(main, margin)).toBe(true);
+});
+
+test('narrow on coach_pending: the legend still sits above Your words', async () => {
+	narrow();
+	replies = [coachPending];
+	render(Page);
+	await settle();
+	const legend = screen.getByRole('list', { name: 'What the marks mean' });
+	expect(screen.getByRole('main')).toContainElement(legend);
+	expect(before(legend, screen.getByRole('heading', { name: 'Your words' }))).toBe(true);
+});
+
+test('a mark’s note is moved left so it stays inside the transcript', async () => {
+	render(Page);
+	await settle();
+	const transcript = screen.getByTestId('transcript');
+	const great = screen.getByRole('button', { name: /overused/i });
+	const note = great.querySelector('.note') as HTMLElement;
+	const rect = (left: number, width: number) =>
+		({ left, right: left + width, width, top: 0, bottom: 20, height: 20 }) as DOMRect;
+	vi.spyOn(transcript, 'getBoundingClientRect').mockReturnValue(rect(16, 368));
+	vi.spyOn(great, 'getClientRects').mockReturnValue([rect(300, 40)] as unknown as DOMRectList);
+	vi.spyOn(note, 'getBoundingClientRect').mockReturnValue(rect(300, 200));
+
+	await fireEvent.focus(great);
+	expect(great.style.getPropertyValue('--note-shift')).toBe('-116px');
+
+	// a mark with room keeps its note under it
+	vi.spyOn(great, 'getClientRects').mockReturnValue([rect(40, 40)] as unknown as DOMRectList);
+	await fireEvent.pointerEnter(great);
+	expect(great.style.getPropertyValue('--note-shift')).toBe('0px');
 });

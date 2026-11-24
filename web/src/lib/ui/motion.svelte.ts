@@ -1,20 +1,16 @@
 // Tracks prefers-reduced-motion for components that animate from script.
 // CSS motion is handled by the --dur-* tokens, which drop to 0ms under reduce.
 
-const QUERY = '(prefers-reduced-motion: reduce)';
+import { mediaQuery } from './media.svelte.ts';
 
 /** Call from a component's script; `reduced` stays current while it is mounted. */
 export function reducedMotion() {
-	const state = $state({ reduced: false });
-	$effect(() => {
-		if (typeof window.matchMedia !== 'function') return;
-		const mq = window.matchMedia(QUERY);
-		state.reduced = mq.matches;
-		const on = () => (state.reduced = mq.matches);
-		mq.addEventListener?.('change', on);
-		return () => mq.removeEventListener?.('change', on);
-	});
-	return state;
+	const mq = mediaQuery('(prefers-reduced-motion: reduce)');
+	return {
+		get reduced() {
+			return mq.matches;
+		}
+	};
 }
 
 /** A point on a circle, 0 at twelve o'clock, clockwise; `frac` is in turns. */

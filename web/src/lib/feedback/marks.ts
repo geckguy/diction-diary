@@ -66,7 +66,8 @@ export function displayToken(text: string): { text: string; nonspeech: boolean }
 	return { text: inner, nonspeech: true };
 }
 
-function kindOf(kind: string): FindingKind {
+/** A finding's kind as drawn: a kind the coach invented is `other`. */
+export function kindOf(kind: string): FindingKind {
 	return (KINDS as readonly string[]).includes(kind) ? (kind as FindingKind) : 'other';
 }
 
