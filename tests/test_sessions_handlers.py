@@ -121,6 +121,16 @@ def test_try_again_takes_parent_attempt_and_topic(deps):
     assert deps.repo.get_session(third["id"]).attempt == 3
 
 
+def test_record_again_after_no_speech_keeps_the_topic(deps):
+    # Feedback's "Record again" posts the failed session as the parent, so the
+    # new take is that topic's next attempt, whatever today's topic is.
+    _, first = _create(deps)
+    deps.repo.set_status(first["id"], S.FAILED, "no_speech")
+    _, again = _create(deps, topic_id="", parent_session_id=str(first["id"]))
+    s = deps.repo.get_session(again["id"])
+    assert (s.attempt, s.parent_session_id, s.topic_id) == (2, first["id"], "t0001")
+
+
 def test_get_session_shape(deps):
     _, body = _create(deps)
     sid = body["id"]

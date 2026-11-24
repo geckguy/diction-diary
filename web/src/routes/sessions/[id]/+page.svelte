@@ -337,9 +337,15 @@
 					<section class="notice" aria-label="What happened">
 						{#if s.error === 'no_speech'}
 							<p>We didn’t hear enough speech to review.</p>
-							<Button variant="primary" href="/record">Record again</Button>
+							<!-- The same topic, as this session's next attempt. -->
+							<Button variant="primary" href="/record?parent={s.id}">Record again</Button>
 						{:else}
-							<p>Something went wrong while transcribing. Your recording is kept.</p>
+							<!-- Only a `transcription` failure names its stage; `internal` can come later. -->
+							<p>
+								Something went wrong while {s.error === 'transcription'
+									? 'transcribing'
+									: 'processing this take'}. Your recording is kept.
+							</p>
 							<Button onclick={retry} disabled={retrying}>Retry</Button>
 						{/if}
 					</section>

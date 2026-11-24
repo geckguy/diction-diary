@@ -358,19 +358,25 @@ test('no_speech shows Record again and no Retry', async () => {
 	render(Page);
 	await settle();
 	expect(screen.getByText(/We didn.t hear enough speech to review\./)).toBeInTheDocument();
-	expect(screen.getByRole('link', { name: 'Record again' })).toHaveAttribute('href', '/record');
+	// The same topic, as the next attempt of this session: the Try again path.
+	expect(screen.getByRole('link', { name: 'Record again' })).toHaveAttribute(
+		'href',
+		`/record?parent=${base.id}`
+	);
 	expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
 	await settle(3000);
 	expect(sessionGets()).toBe(1);
 });
 
-test.each(['transcription', 'internal'])('%s failure shows Retry', async (error) => {
+test.each([
+	['transcription', 'Something went wrong while transcribing. Your recording is kept.'],
+	// An internal failure can come after transcription, so it names no stage.
+	['internal', 'Something went wrong while processing this take. Your recording is kept.']
+])('%s failure says so and shows Retry', async (error, copy) => {
 	replies = [failed(error), pending, base];
 	render(Page);
 	await settle();
-	expect(
-		screen.getByText('Something went wrong while transcribing. Your recording is kept.')
-	).toBeInTheDocument();
+	expect(screen.getByText(copy)).toBeInTheDocument();
 	expect(screen.queryByRole('link', { name: 'Record again' })).toBeNull();
 	await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 	await settle();
