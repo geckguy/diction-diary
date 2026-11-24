@@ -168,10 +168,15 @@ def test_seed_command_rejects_bad_days(tmp_path, days, capsys):
     assert not (data / "diction.db").exists()
 
 
-def test_days_only_for_seed(tmp_path):
-    cfg, _ = _config(tmp_path)
-    with pytest.raises(SystemExit):
-        main(["process", "a.wav", "--days", "3", "--config", str(cfg)])
+def test_days_only_for_seed(tmp_path, capsys):
+    cfg, data = _config(tmp_path)
+    audio = tmp_path / "a.wav"
+    audio.write_bytes(b"RIFF")  # real, so the audio check passes and --days is reached
+    with pytest.raises(SystemExit) as e:
+        main(["process", str(audio), "--days", "3", "--config", str(cfg)])
+    assert e.value.code == 1
+    assert "--days is only for `seed`" in capsys.readouterr().err
+    assert not (data / "diction.db").exists()
 
 
 def test_seed_without_config_fails_and_creates_nothing(tmp_path, monkeypatch, capsys):
