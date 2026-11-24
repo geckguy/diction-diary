@@ -23,7 +23,7 @@
 </script>
 
 <div
-	class="ring"
+	class="level-ring"
 	class:idle={!live}
 	style="--size: {size}; --step: {step}"
 	role="meter"
@@ -39,7 +39,8 @@
 </div>
 
 <style>
-	.ring {
+	/* Not `.ring`: Tailwind reads that as its ring utility and draws a 1px box. */
+	.level-ring {
 		width: var(--size);
 		aspect-ratio: 1;
 	}

@@ -21,21 +21,23 @@
 </ul>
 
 <style>
+	/* One entry per row, in three shared columns (sample, label, meaning), so
+	   every meaning starts at the same edge and wraps inside its own column. */
 	.legend {
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-5);
+		display: grid;
+		grid-template-columns: auto auto minmax(0, 1fr);
+		gap: var(--space-2);
 		font-size: var(--step--1);
 		line-height: var(--leading-ui);
 	}
 	li {
-		display: inline-flex;
-		flex-wrap: wrap;
+		display: grid;
+		grid-column: 1 / -1;
+		grid-template-columns: subgrid;
 		align-items: baseline;
-		gap: var(--space-2);
 	}
 	.sample {
 		font: 400 var(--step-0) / var(--leading-read) var(--face-serif);

@@ -256,8 +256,10 @@
 							{#each today.sessions_today as s (s.id)}
 								<li>
 									<a href="/sessions/{s.id}">
-										<span>Attempt {s.attempt}</span>
-										{#if clock(s.created_at)}<span>{clock(s.created_at)}</span>{/if}
+										<span class="when"
+											><span class="attempt">Attempt {s.attempt}</span>
+											{#if clock(s.created_at)}<span>{clock(s.created_at)}</span>{/if}</span
+										>
 										<Tag tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Tag>
 									</a>
 								</li>
@@ -359,18 +361,29 @@
 		margin: 0;
 		padding: 0;
 		display: grid;
-		gap: var(--space-2);
+		gap: var(--space-3);
 	}
+	/* The tags are a right-hand status column. A long one ("Review pending")
+	   does not fit the margin beside the attempt and time, so it drops to its
+	   own line, still on the right; the attempt and time never split. */
 	.sessions a {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--space-2) var(--space-3);
+		gap: var(--space-1) var(--space-3);
 		color: var(--ink);
 		text-decoration: none;
 		font-size: var(--step--1);
 	}
-	.sessions a:hover > span:first-child {
+	.when {
+		display: inline-flex;
+		gap: var(--space-3);
+		white-space: nowrap;
+	}
+	.sessions a > :global(.tag) {
+		margin-inline-start: auto;
+	}
+	.sessions a:hover .attempt {
 		text-decoration: underline;
 	}
 	@media (max-width: 760px) {

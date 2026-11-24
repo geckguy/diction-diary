@@ -23,6 +23,12 @@ test('LevelRing reports the mic level as a meter', () => {
 	expect(meter).toHaveAttribute('aria-valuenow', '42');
 });
 
+test('LevelRing avoids the Tailwind `ring` class, which would draw a box around it', () => {
+	reduceMotion(false);
+	render(LevelRing, { level: 0.42 });
+	expect(screen.getByRole('meter', { name: 'Microphone level' })).not.toHaveClass('ring');
+});
+
 test('LevelRing grows with the level, but holds its size under reduced motion', () => {
 	reduceMotion(false);
 	const quiet = render(LevelRing, { level: 0.1 });
