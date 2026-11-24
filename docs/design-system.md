@@ -5,7 +5,7 @@ The direction is **the speaker's journal**: a typeset notebook page, with the da
 Everything lives in two places:
 
 - `web/src/lib/design/tokens.css` holds every colour, the type scale, the font stacks, spacing, radius and motion, as CSS custom properties.
-- `web/src/lib/ui/` holds the components: Button, Card, Highlight, Legend, LevelRing, MarginNote, Tag, ThemeToggle and TimerArc.
+- `web/src/lib/ui/` holds the components: Button, Card, Highlight, Icon, Legend, LevelRing, MarginNote, Tag, ThemeToggle and TimerArc.
 
 `web/src/routes/layout.css` imports the tokens and maps them into Tailwind v4 with `@theme inline`. Utilities such as `bg-surface`, `text-ink-2`, `border-line`, `font-serif` and `text-step-1` therefore follow the theme. Screens use only these tokens and components; there are no raw hex values in screen code.
 
@@ -83,29 +83,48 @@ These ratios are computed from `tokens.css` by `web/src/lib/design/tokens.test.t
 
 ## Type
 
-| Role                                                                  | Face                                                   | Stack                                                                                               | Licence                                                              |
-| --------------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Display (the day's topic, page titles)                                | Young Serif 400                                        | `--face-display`: 'Young Serif', Cooper, Georgia, serif                                             | SIL OFL 1.1, © 2023 The Young Serif Project Authors                  |
-| Reading (transcripts, quotes, margin notes, gist), with a true italic | Newsreader, variable (opsz and wght), roman and italic | `--face-serif`: 'Newsreader Variable', Newsreader, 'Iowan Old Style', Georgia, serif                | SIL OFL 1.1, © 2020 The Newsreader Project Authors (Production Type) |
-| UI (controls, labels, body copy)                                      | Familjen Grotesk, variable (wght), roman only          | `--face-sans`: 'Familjen Grotesk Variable', 'Familjen Grotesk', 'Helvetica Neue', Arial, sans-serif | SIL OFL 1.1, © 2021 The Familjen Grotesk Project Authors             |
-| Numbers (timer, dates, stats, kbd)                                    | IBM Plex Mono 400 and 500                              | `--face-mono`: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace                           | SIL OFL 1.1, © 2017 IBM Corp.                                        |
+Two faces, both serifs. Everything that is not display type, the UI included, is set in Newsreader.
 
+| Face        | Weights and styles                                                       | Stack                                                                                | Licence                                                              |
+| ----------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Young Serif | 400                                                                      | `--face-display`: 'Young Serif', Cooper, Georgia, serif                              | SIL OFL 1.1, © 2023 The Young Serif Project Authors                  |
+| Newsreader  | variable (opsz and wght); 400 and 600 only; roman, and italic for quotes | `--face-serif`: 'Newsreader Variable', Newsreader, 'Iowan Old Style', Georgia, serif | SIL OFL 1.1, © 2020 The Newsreader Project Authors (Production Type) |
+
+### Roles
+
+| Role                                                                                                       | Face                                                              |
+| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Display: the topic on every screen (Today, Record, Feedback), the wordmark, page titles, Feedback headings | Young Serif 400                                                   |
+| Big numbers: the record and prep clocks, the countdown, the take length, the streak, the stats             | Young Serif 400, `font-variant-numeric: tabular-nums lining-nums` |
+| Item titles and margin-note titles                                                                         | Newsreader 600, roman                                             |
+| Body, UI and labels: nav, buttons, tags, legends, leads, the toggle, kbd, hints                            | Newsreader 400 or 600                                             |
+| Small numbers: session times, "best 10", rubric scores, Entry N, timer mark labels                         | Newsreader, at the size of the text beside them                   |
+| The speaker's own words: `.said` quotes                                                                    | Newsreader 400 italic                                             |
+
+- **Two families only.** Familjen Grotesk and IBM Plex Mono were dropped in Task 9b, along with the `--face-sans` and `--face-mono` tokens. Tailwind's own `font-sans` and `font-mono` are removed too, and its preflight defaults (`html`, and `code`, `kbd`, `samp`, `pre`) point at `--face-serif`, so nothing falls back to a system face.
+- **Weights.** Newsreader uses 400 and 600 only. Buttons (quiet ones included), tags, legend labels, leads and item titles are 600. The toggle, kbd and timer mark labels are 400.
+- **Italic** is for the speaker's own words only. Leads, the Today meta line, the Feedback gist and margin-note titles are roman.
+- **Young Serif size rule.** Young Serif is used only at 21px or larger. The smallest uses are the wordmark, the Record topic and the stats, at `--step-1`, which renders at 21.25px (see the scale below).
+- **Glyphs no face has.** Neither face has ✓ or →. The `Icon` component (`name: 'check' | 'arrow'`) draws them as inline SVG in `currentColor`, sized in `em` and `aria-hidden`. Tag, HealthPanel, the processing stages and the Feedback arrows use it.
 - **Self-hosted fonts.** The fonts come from the `@fontsource` npm packages, pinned in `pnpm-lock.yaml`, and are imported in `web/src/routes/+layout.svelte`. Vite bundles the woff2 files into the build, so nothing loads from a font CDN at runtime.
-- **What's bundled.** Young Serif and Plex Mono use only their latin subset and the weights listed above. The two variable families ship their latin, latin-ext and vietnamese files, but browsers fetch only the subsets a page uses, through `unicode-range`.
-- **Italics.** UI text has no italic. Italic is always the reading face, Newsreader.
+- **What's bundled.** Young Serif uses only its latin subset at 400. Newsreader ships its latin, latin-ext and vietnamese files, roman and italic, but browsers fetch only the subsets a page uses, through `unicode-range`.
 
 ### Scale
 
-| Token       | Size                            | Use                                        |
-| ----------- | ------------------------------- | ------------------------------------------ |
-| `--step--2` | 0.8125rem (13px)                | kbd, chart and timer mark labels           |
-| `--step--1` | 0.875rem                        | captions, margin-note leads, legends, tags |
-| `--step-0`  | 1.0625rem                       | UI body                                    |
-| `--step-1`  | 1.25rem                         | reading text: transcripts, quotes          |
-| `--step-2`  | 1.375rem                        | margin-note titles                         |
-| `--step-3`  | clamp(1.375rem, 3.4vw, 1.75rem) | the gist                                   |
-| `--step-4`  | clamp(2rem, 9vw, 2.75rem)       | the timer                                  |
-| `--step-5`  | clamp(2rem, 5.8vw, 4rem)        | the day's topic                            |
+The root is `html { font: var(--step-0) }`, so **1rem renders at 17px**, not 16px: every rem token is 6.25% larger than its rem value at a 16px root. The sizes below are what renders. The root was left at 17px on purpose, because the screens were approved at these sizes. Media queries still resolve rem against the browser's 16px.
+
+| Token       | Value                           | Renders      | Use                                                              |
+| ----------- | ------------------------------- | ------------ | ---------------------------------------------------------------- |
+| `--step--2` | 0.8125rem                       | 13.8px       | chart labels, small figures such as pause lengths                |
+| `--step--1` | 0.875rem                        | 14.9px       | captions, leads, legends, tags, kbd                              |
+| `--step-0`  | 1.0625rem                       | 17px         | UI body; also the root size                                      |
+| `--step-1`  | 1.25rem                         | 21.25px      | reading text, item titles, the wordmark, the Record topic, stats |
+| `--step-2`  | 1.375rem                        | 23.4px       | margin-note titles, Feedback headings                            |
+| `--step-3`  | clamp(1.375rem, 3.4vw, 1.75rem) | 23.4–29.75px | the gist, the streak, the Feedback topic                         |
+| `--step-4`  | clamp(2rem, 9vw, 2.75rem)       | 34–46.75px   | the record and prep clocks                                       |
+| `--step-5`  | clamp(2rem, 5.8vw, 4rem)        | 34–68px      | the day's topic, the countdown                                   |
+
+The TimerArc mark labels are a fixed 13px inside the SVG, which scales with the arc.
 
 Line heights:
 
@@ -184,7 +203,7 @@ Highlight renders `<mark class="hl k-{kind}" data-kind={kind}>` and, when `annou
 
 `kinds?: FindingKind[]` (default: every kind, in `KINDS` order).
 
-A list named "What the marks mean". Each item shows a sample word marked by Highlight (with `announce={false}`), the kind's label and `kindInfo.meaning`, plus the line style (`kindInfo.line`) for screen readers. Show it on every screen with highlights; pass `kinds` to list only the kinds on the page.
+A list named "What the marks mean". Each item shows a sample word marked by Highlight (with `announce={false}`), the kind's label and `kindInfo.meaning`, plus the line style (`kindInfo.line`) for screen readers. Entries sit one per row on three shared columns (sample, label, meaning), so a long meaning wraps inside its column beside its label. Show it on every screen with highlights; pass `kinds` to list only the kinds on the page.
 
 ```svelte
 <Legend />
@@ -195,7 +214,7 @@ A list named "What the marks mean". Each item shows a sample word marked by High
 
 `level: number` (0–1), `live?: boolean` (default true; false is the quiet idle ring), `size?: string` (default `'14rem'`).
 
-LevelRing is a breathing ring with `role="meter"`, named "Microphone level", and `aria-valuenow` from 0 to 100. Under reduced motion it holds a fixed size and shows the level as one of five fixed shades (0, ¼, ½, ¾ and full).
+Its root class is `level-ring`, not `ring`: Tailwind reads a bare `ring` class as its ring utility and draws a 1px box around the element. LevelRing is a breathing ring with `role="meter"`, named "Microphone level", and `aria-valuenow` from 0 to 100. Under reduced motion it holds a fixed size and shows the level as one of five fixed shades (0, ¼, ½, ¾ and full).
 
 ```svelte
 <LevelRing level={mic.level} />
@@ -203,7 +222,7 @@ LevelRing is a breathing ring with `role="meter"`, named "Microphone level", and
 
 ### MarginNote
 
-`lead: string`, `title?: string`, `children?: Snippet`. The lead is a small italic in the reading face, the title is a larger reading-face italic, and the body is UI text.
+`lead: string`, `title?: string`, `children?: Snippet`. The lead is small Newsreader 600, the title is larger Newsreader 600, both roman, and the body is UI text.
 
 <!-- prettier-ignore -->
 ```svelte
@@ -212,7 +231,7 @@ LevelRing is a breathing ring with `role="meter"`, named "Microphone level", and
 
 ### Tag
 
-`tone?: 'neutral' | 'ok' | 'fail'`, `children: Snippet`. A small pill. `ok` adds ✓ and `fail` adds !, so tone is never shown by colour alone.
+`tone?: 'neutral' | 'ok' | 'fail'`, `children: Snippet`. A small pill. `ok` adds a check (an `Icon`, so the tag's text is only its label) and `fail` adds !, so tone is never shown by colour alone.
 
 ```svelte
 <Tag tone="fail">Needs a fix</Tag>
@@ -230,7 +249,7 @@ No props. The module script exports `THEME_KEY` (`'dd-theme'`), the storage key.
 
 `elapsed: number` (seconds), `target?: number` (default 120), `max?: number` (default 180; a full circle), `marks?: number[]` (default `[60, 120]`), `label?: string`, `children?: Snippet` (drawn in the centre, for example a LevelRing).
 
-TimerArc uses `role="progressbar"`, with `aria-valuenow` set to whole seconds and an `aria-valuetext` such as "1:15 of a 2:00 target". The mono clock sits in the centre.
+TimerArc uses `role="progressbar"`, with `aria-valuenow` set to whole seconds and an `aria-valuetext` such as "1:15 of a 2:00 target". The clock, in Young Serif tabular figures, sits in the centre.
 
 ```svelte
 <TimerArc elapsed={seconds} target={config.target_seconds} max={config.max_seconds}>
