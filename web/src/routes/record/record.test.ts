@@ -322,14 +322,18 @@ test('R while recording asks first; R again drops the take and reopens the mic',
 	await vi.advanceTimersByTimeAsync(10_000);
 	await key('r');
 	expect(confirmBox()).toBeInTheDocument();
-	expect(button('Discard')).toHaveFocus();
+	// Focus lands on the safe answer, so a reflexive Space or Enter keeps the take.
+	expect(button('Keep it')).toHaveFocus();
 	// The take carries on underneath the question.
 	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
 	expect(streams[0].tracks[0].stopped).toBe(false);
-	await key(' '); // Space waits for the answer
+	// Space at the focused element: the page leaves it to the button (Keep it),
+	// and no shortcut fires. The real browser's activation is checked over CDP.
+	await key(' ', document.activeElement!);
 	await vi.advanceTimersByTimeAsync(0);
 	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
+	expect(confirmBox()).toBeInTheDocument();
 
 	await key('r');
 	await vi.advanceTimersByTimeAsync(0);
@@ -358,7 +362,10 @@ test('Esc or Keep it cancels the confirm: the recording carries on and focus ret
 	expect(confirmBox()).toBeNull();
 	expect(button('Redo')).toHaveFocus();
 	await fireEvent.click(button('Redo'));
-	expect(button('Discard')).toHaveFocus();
+	expect(button('Keep it')).toHaveFocus();
+	await key(' ', document.activeElement!); // Space on the focused button is its own
+	await key('Enter', document.activeElement!);
+	expect(confirmBox()).toBeInTheDocument();
 	await fireEvent.click(button('Keep it'));
 	expect(confirmBox()).toBeNull();
 	expect(button('Redo')).toHaveFocus();
@@ -444,7 +451,7 @@ test('leaving with an unsent take asks first; Discard then leaves', async () => 
 	expect(unload()).toBe(true);
 	expect(await navigate('/')).toBe(true);
 	expect(confirmBox()).toBeInTheDocument();
-	expect(button('Discard')).toHaveFocus();
+	expect(button('Keep it')).toHaveFocus();
 	await fireEvent.click(button('Keep it'));
 	expect(confirmBox()).toBeNull();
 	expect(button('Submit')).toBeInTheDocument();
@@ -491,6 +498,25 @@ test('the guards hold while recording and after a failed upload, and lift once t
 	release();
 	await vi.advanceTimersByTimeAsync(0);
 	expect(goto).toHaveBeenCalledWith('/sessions/42');
+});
+
+test('focus follows the confirm when it changes kind, and a navigation with no target is not held', async () => {
+	render(Page);
+	await take(30);
+	await key('r');
+	expect(button('Keep it')).toHaveFocus();
+	button('Discard').focus(); // a deliberate Tab to Discard
+	expect(await navigate('/history')).toBe(true); // redo confirm becomes a leave confirm
+	expect(button('Keep it')).toHaveFocus();
+	await fireEvent.click(button('Keep it'));
+	expect(screen.getByRole('link', { name: 'Back to today' })).toHaveFocus();
+
+	// Somewhere SvelteKit can't name (to: null): let it go rather than strand the speaker.
+	const cancel = vi.fn();
+	guards.forEach((fn) => fn({ type: 'link', to: null, willUnload: true, cancel }));
+	await tick();
+	expect(cancel).not.toHaveBeenCalled();
+	expect(confirmBox()).toBeNull();
 });
 
 test('a recorder that throws on start goes back to ready and says so', async () => {

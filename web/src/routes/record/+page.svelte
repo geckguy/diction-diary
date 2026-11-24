@@ -207,10 +207,12 @@
 	// can only get the browser's own prompt (onbeforeunload below).
 	beforeNavigate((nav) => {
 		if (nav.type === 'leave' || flow === null || !hasTake(flow.phase)) return;
+		// With no target there is nowhere to go after Discard: the tab-close prompt covers it.
+		const to = nav.to?.url;
+		if (to === undefined) return;
 		nav.cancel();
-		const to = nav.to?.url ?? null;
 		dispatch({ type: 'LEAVE' });
-		leaveTo = to;
+		if (flow?.confirm === 'leave') leaveTo = to;
 	});
 
 	function onbeforeunload(e: BeforeUnloadEvent) {
@@ -333,8 +335,8 @@
 
 	// Focus follows the flow, so it never falls to <body> when a button unmounts.
 	// A phase change focuses that phase's primary control (the first load leaves
-	// focus alone, except that prep focuses its notes). The confirm takes focus
-	// when it opens; cancelled, focus goes back to Redo, or to the link the
+	// focus alone, except that prep focuses its notes). The confirm's Keep it takes
+	// focus when it opens; cancelled, focus goes back to Redo, or to the link the
 	// speaker was leaving by.
 	let last: { phase: typeof phase; confirm: typeof confirm } = { phase: null, confirm: null };
 	$effect(() => {
@@ -344,8 +346,10 @@
 		if (main === null || now.phase === null) return;
 		let target: string | null = null;
 		if (now.confirm !== null) {
-			// Also when the phase changes under it: its buttons are new.
-			if (was.confirm === null || was.phase !== now.phase) target = '[data-focus="discard"]';
+			// The safe answer takes focus, so a reflexive Space or Enter keeps the take;
+			// Discard is one Tab away, and R discards. Also when the confirm changes
+			// kind, or the phase changes under it and its buttons are new.
+			if (was.confirm !== now.confirm || was.phase !== now.phase) target = '[data-focus="keep"]';
 		} else if (was.confirm !== null && was.phase === now.phase) {
 			target = was.confirm === 'leave' ? '.back a' : '[data-focus="redo"]';
 		} else if (was.phase !== now.phase && (was.phase !== null || now.phase === 'prep')) {
@@ -409,10 +413,10 @@
 	<div class="confirm" role="group" aria-labelledby="discard-q">
 		<p id="discard-q" class="confirm-q">Discard this take?</p>
 		<div class="actions">
-			<Button variant="primary" data-focus="discard" onclick={() => dispatch({ type: 'DISCARD' })}
-				>Discard</Button
+			<Button variant="primary" onclick={() => dispatch({ type: 'DISCARD' })}>Discard</Button>
+			<Button variant="quiet" data-focus="keep" onclick={() => dispatch({ type: 'KEEP' })}
+				>Keep it</Button
 			>
-			<Button variant="quiet" onclick={() => dispatch({ type: 'KEEP' })}>Keep it</Button>
 		</div>
 		<p class="hint"><kbd>R</kbd> to discard, <kbd>Esc</kbd> to keep it</p>
 	</div>
