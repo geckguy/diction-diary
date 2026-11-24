@@ -23,9 +23,7 @@
 		"test": "npm run test:unit -- --run"
 	},
 	"devDependencies": {
-		"@fontsource-variable/familjen-grotesk": "^5.3.0",
 		"@fontsource-variable/newsreader": "^5.3.0",
-		"@fontsource/ibm-plex-mono": "^5.3.0",
 		"@fontsource/young-serif": "^5.3.0",
 		"@sveltejs/adapter-static": "^4.0.0",
 		"@sveltejs/kit": "^3.0.0",

@@ -2,6 +2,7 @@
 	import type { HealthReport } from '#lib/api.ts';
 	import type { ModelState } from '#lib/health.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
 
 	let {
@@ -44,9 +45,7 @@
 	{/if}
 	{#if passing.length > 0}
 		<p class="all-good">
-			<span class="tick" aria-hidden="true">✓</span>All good: {passing
-				.map((c) => c.name)
-				.join(', ')}
+			<Icon name="check" class="tick" />All good: {passing.map((c) => c.name).join(', ')}
 		</p>
 	{/if}
 </section>
@@ -77,10 +76,10 @@
 		margin: 0;
 	}
 	.name {
-		font: 500 var(--step--1) / 1.3 var(--face-mono);
+		font: 600 var(--step--1) / 1.3 var(--face-serif);
 	}
 	.detail {
-		font: italic 400 var(--step-1) / 1.4 var(--face-serif);
+		font: 400 var(--step-1) / 1.4 var(--face-serif);
 		color: var(--ink-2);
 	}
 	.fix {
@@ -92,12 +91,12 @@
 	}
 	.all-good {
 		display: flex;
+		align-items: center;
 		gap: var(--space-2);
 		margin: 0;
 		color: var(--ink-2);
 	}
-	.tick {
+	.all-good :global(.tick) {
 		color: var(--ok);
-		font-family: var(--face-mono);
 	}
 </style>

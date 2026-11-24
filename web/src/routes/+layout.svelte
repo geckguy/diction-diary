@@ -1,15 +1,12 @@
 <script lang="ts">
 	import './layout.css';
 	// Self-hosted fonts (OFL), bundled by Vite; nothing loads from a font CDN.
-	// Young Serif and Plex Mono import only their latin subset and the weights the
-	// design uses. The two variable families import every subset they ship, and
-	// browsers fetch only the files a page needs, through unicode-range.
+	// Two faces: Young Serif imports only its latin subset at 400. Newsreader is
+	// variable and imports every subset it ships, and browsers fetch only the
+	// files a page needs, through unicode-range. Its italic is for quotes.
 	import '@fontsource/young-serif/latin-400.css';
 	import '@fontsource-variable/newsreader/opsz.css';
 	import '@fontsource-variable/newsreader/opsz-italic.css';
-	import '@fontsource-variable/familjen-grotesk/wght.css';
-	import '@fontsource/ibm-plex-mono/latin-400.css';
-	import '@fontsource/ibm-plex-mono/latin-500.css';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import ThemeToggle from '#lib/ui/ThemeToggle.svelte';

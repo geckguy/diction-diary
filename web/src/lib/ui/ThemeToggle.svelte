@@ -65,7 +65,7 @@
 		border-radius: var(--r-pill);
 	}
 	button {
-		font: 500 var(--step--1) / 1 var(--face-sans);
+		font: 400 var(--step--1) / 1 var(--face-serif);
 		color: var(--ink-2);
 		background: none;
 		border: 0;

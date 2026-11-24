@@ -46,7 +46,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
-		font: 600 var(--step-0) / 1.2 var(--face-sans);
+		font: 600 var(--step-0) / 1.2 var(--face-serif);
 		cursor: pointer;
 		text-decoration: none;
 		border-radius: var(--r-pill);
@@ -79,7 +79,6 @@
 		background: none;
 		border: 0;
 		color: var(--ink);
-		font-weight: 500;
 		padding: var(--space-2) 0;
 		border-radius: var(--r-sm);
 		text-decoration: underline;

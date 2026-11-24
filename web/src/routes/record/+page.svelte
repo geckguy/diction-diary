@@ -485,14 +485,14 @@
 	}
 	.kicker {
 		margin: 0;
-		font: italic 400 var(--step--1) / 1.4 var(--face-serif);
+		font: 600 var(--step--1) / 1.4 var(--face-serif);
 		color: var(--ink-2);
 	}
 	.topic {
 		margin: 0 0 var(--space-3);
 		max-width: 34rem;
-		font: italic 400 var(--step-1) / 1.4 var(--face-serif);
-		color: var(--ink-2);
+		font: 400 var(--step-1) / 1.4 var(--face-display);
+		color: var(--ink);
 		text-wrap: balance;
 	}
 	.note {
@@ -502,8 +502,9 @@
 		padding-left: var(--space-4);
 		text-align: left;
 	}
+	/* The clocks are display figures: Young Serif keeps tabular, lining figures. */
 	.num {
-		font-family: var(--face-mono);
+		font-family: var(--face-display);
 		font-variant-numeric: tabular-nums lining-nums;
 	}
 	.of {
@@ -614,7 +615,7 @@
 		color: var(--ink-2);
 	}
 	kbd {
-		font: 500 var(--step--2) / 1 var(--face-mono);
+		font: 400 var(--step--1) / 1 var(--face-serif);
 		border: 1px solid var(--line);
 		border-bottom-width: 2px;
 		border-radius: var(--r-sm);

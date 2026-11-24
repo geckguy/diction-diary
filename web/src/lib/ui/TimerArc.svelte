@@ -92,7 +92,7 @@
 		stroke-width: 1.5;
 	}
 	.mark-label {
-		font: 500 13px var(--face-mono);
+		font: 400 13px var(--face-serif);
 		fill: var(--ink-2);
 		text-anchor: middle;
 		dominant-baseline: middle;
@@ -114,8 +114,8 @@
 		margin: 0;
 	}
 	.num {
-		font: 500 var(--step-4) / 1 var(--face-mono);
-		font-variant-numeric: tabular-nums;
+		font: 400 var(--step-4) / 1 var(--face-display);
+		font-variant-numeric: tabular-nums lining-nums;
 	}
 	.of {
 		font-size: var(--step--1);

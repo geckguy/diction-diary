@@ -196,7 +196,7 @@
 			{:else}
 				<p class="dateline">
 					<time datetime={today.date}>{longDate(today.date)}</time>
-					{#if doneCount !== null}<span class="num">Entry {doneCount + 1}</span>{/if}
+					{#if doneCount !== null}<span>Entry {doneCount + 1}</span>{/if}
 				</p>
 				<h1 class="topic">{today.topic.prompt}</h1>
 				<p class="meta">{meta(today.topic.format, today.topic.domain)}</p>
@@ -238,14 +238,14 @@
 				<div class="streak">
 					{#if today.streak.current > 0}
 						<p class="m-0">
-							<span class="num big">{today.streak.current}</span>
+							<span class="big">{today.streak.current}</span>
 							{today.streak.current === 1 ? 'day running' : 'days running'}
 						</p>
 					{:else}
 						<p class="m-0">No streak yet. Speak today to start one.</p>
 					{/if}
 					{#if today.streak.longest > 0}
-						<p class="best m-0">best <span class="num">{today.streak.longest}</span></p>
+						<p class="best m-0">best <span>{today.streak.longest}</span></p>
 					{/if}
 				</div>
 
@@ -257,7 +257,7 @@
 								<li>
 									<a href="/sessions/{s.id}">
 										<span>Attempt {s.attempt}</span>
-										{#if clock(s.created_at)}<span class="num">{clock(s.created_at)}</span>{/if}
+										{#if clock(s.created_at)}<span>{clock(s.created_at)}</span>{/if}
 										<Tag tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Tag>
 									</a>
 								</li>
@@ -285,13 +285,9 @@
 		align-content: start;
 		gap: var(--space-6);
 	}
-	.num {
-		font-family: var(--face-mono);
-		font-variant-numeric: tabular-nums lining-nums;
-	}
 	kbd,
 	code {
-		font: 500 var(--step--2) / 1 var(--face-mono);
+		font: 400 var(--step--1) / 1 var(--face-serif);
 		color: var(--ink);
 	}
 	kbd {
@@ -306,10 +302,6 @@
 		margin: 0;
 		color: var(--ink-2);
 	}
-	.dateline .num {
-		font-size: var(--step--2);
-		padding-top: 0.1rem;
-	}
 	.topic {
 		margin: var(--space-4) 0 var(--space-5);
 		max-width: var(--measure);
@@ -318,7 +310,7 @@
 	}
 	.meta {
 		margin: 0;
-		font: italic 400 var(--step-1) / 1.4 var(--face-serif);
+		font: 400 var(--step-1) / 1.4 var(--face-serif);
 		color: var(--ink-2);
 	}
 	.primer {
@@ -345,8 +337,12 @@
 	.streak {
 		color: var(--ink-2);
 	}
+	/* Big numbers are display figures, which keep tabular and lining figures;
+	   Newsreader's own are proportional, so the small ones stay in the text face. */
 	.big {
+		font-family: var(--face-display);
 		font-size: var(--step-3);
+		font-variant-numeric: tabular-nums lining-nums;
 		color: var(--ink);
 		margin-right: 0.15rem;
 	}
@@ -355,7 +351,7 @@
 	}
 	.lead {
 		margin: 0 0 var(--space-2);
-		font: italic 400 var(--step--1) / 1.4 var(--face-serif);
+		font: 600 var(--step--1) / 1.4 var(--face-serif);
 		color: var(--ink-2);
 	}
 	.sessions {

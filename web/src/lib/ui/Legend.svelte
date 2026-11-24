@@ -41,7 +41,7 @@
 		font: 400 var(--step-0) / var(--leading-read) var(--face-serif);
 	}
 	.label {
-		font-weight: 500;
+		font-weight: 600;
 	}
 	.meaning {
 		color: var(--ink-2);

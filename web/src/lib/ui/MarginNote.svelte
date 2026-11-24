@@ -1,5 +1,5 @@
 <script lang="ts">
-	// A note in the page margin: an italic lead, an optional title, a short body.
+	// A note in the page margin: a small lead, an optional title, a short body.
 	import type { Snippet } from 'svelte';
 
 	let { lead, title, children }: { lead: string; title?: string; children?: Snippet } = $props();
@@ -20,11 +20,11 @@
 		margin: 0;
 	}
 	.lead {
-		font: italic 400 var(--step--1) / 1.4 var(--face-serif);
+		font: 600 var(--step--1) / 1.4 var(--face-serif);
 		color: var(--ink-2);
 	}
 	.title {
-		font: italic 500 var(--step-2) / 1.2 var(--face-serif);
+		font: 600 var(--step-2) / 1.2 var(--face-serif);
 		color: var(--ink);
 	}
 	.body {

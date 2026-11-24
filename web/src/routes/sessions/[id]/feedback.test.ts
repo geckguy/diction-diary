@@ -267,6 +267,24 @@ test('polls until done then renders gist, issues, focus, rubric', async () => {
 	expect(sessionGets()).toBe(3);
 });
 
+test('the arrows are hidden SVGs: the better version and each suggestion read as text', async () => {
+	render(Page);
+	await settle();
+	const better = screen
+		.getByText('The trip was the best I took.')
+		.closest('.better') as HTMLElement;
+	expect(better.textContent).toBe('Better: The trip was the best I took.');
+	const arrow = better.querySelector('svg');
+	expect(arrow).toHaveAttribute('aria-hidden', 'true');
+	expect(arrow).toHaveClass('arrow');
+	for (const li of within(screen.getByRole('list', { name: 'Words to try' })).getAllByRole(
+		'listitem'
+	)) {
+		expect(li.textContent).not.toContain('→');
+		expect(li.querySelector('svg.arrow')).toHaveAttribute('aria-hidden', 'true');
+	}
+});
+
 test('a reload mid-pipeline resumes polling', async () => {
 	replies = [{ ...pending, status: 'transcribing' }, base];
 	render(Page);

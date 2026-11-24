@@ -24,10 +24,13 @@
 	--color-k-starter: var(--k-starter);
 	--color-k-other: var(--k-other);
 
+	/* Two faces only: drop Tailwind's sans and mono stacks, and point preflight's
+	   defaults (html, and code/kbd/samp/pre) at the reading face. */
+	--font-*: initial;
 	--font-display: var(--face-display);
 	--font-serif: var(--face-serif);
-	--font-sans: var(--face-sans);
-	--font-mono: var(--face-mono);
+	--default-font-family: var(--face-serif);
+	--default-mono-font-family: var(--face-serif);
 
 	--text-step--2: var(--step--2);
 	--text-step--1: var(--step--1);
@@ -47,7 +50,7 @@
 	html {
 		background: var(--bg);
 		color: var(--ink);
-		font: 400 var(--step-0) / var(--leading-ui) var(--face-sans);
+		font: 400 var(--step-0) / var(--leading-ui) var(--face-serif);
 		-webkit-font-smoothing: antialiased;
 	}
 	:focus-visible {

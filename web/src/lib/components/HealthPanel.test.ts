@@ -43,7 +43,9 @@ test('HealthPanel shows only "All good" when every check passes', () => {
 			]
 		}
 	});
-	expect(screen.getByText(/All good/)).toBeInTheDocument();
+	const line = screen.getByText(/All good/);
+	expect(line.textContent).toBe('All good: ffmpeg, data_dir');
+	expect(line.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
 	expect(screen.queryByRole('listitem')).toBeNull();
 });
 

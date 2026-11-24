@@ -1,6 +1,7 @@
 export { default as Button } from './Button.svelte';
 export { default as Card } from './Card.svelte';
 export { default as Highlight } from './Highlight.svelte';
+export { default as Icon } from './Icon.svelte';
 export { default as Legend } from './Legend.svelte';
 export { default as LevelRing } from './LevelRing.svelte';
 export { default as MarginNote } from './MarginNote.svelte';

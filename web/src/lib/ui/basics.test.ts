@@ -83,6 +83,15 @@ test('Tag carries its tone', () => {
 	expect(screen.getByText('Needs a fix').closest('.tag')).toHaveAttribute('data-tone', 'fail');
 });
 
+test('Tag draws its tick as a hidden SVG, so its text is only the label', () => {
+	render(Tag, { tone: 'ok', children: text('Done') });
+	const tag = screen.getByText('Done').closest('.tag') as HTMLElement;
+	expect(tag.textContent).toBe('Done');
+	const svg = tag.querySelector('svg');
+	expect(svg).toHaveAttribute('aria-hidden', 'true');
+	expect(svg).toHaveClass('mark');
+});
+
 test('Card renders as the element asked for, with a label', () => {
 	render(Card, { as: 'section', label: 'Health', children: text('inside') });
 	expect(screen.getByRole('region', { name: 'Health' })).toHaveTextContent('inside');

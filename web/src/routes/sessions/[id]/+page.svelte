@@ -17,6 +17,7 @@
 	import { displayToken, segments, type Mark, type Segment } from '#lib/feedback/marks.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Highlight from '#lib/ui/Highlight.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
 	import Legend from '#lib/ui/Legend.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
 	import { KINDS, kindInfo, mmss } from '#lib/ui/kinds.ts';
@@ -366,7 +367,9 @@
 							{#each STAGES as stage, i (stage)}
 								{@const st = stageState(i, s.status)}
 								<li data-state={st}>
-									<span class="dot" aria-hidden="true">{st === 'done' ? '✓' : ''}</span>
+									<span class="dot" aria-hidden="true"
+										>{#if st === 'done'}<Icon name="check" />{/if}</span
+									>
 									{stage}
 									{#if st === 'done'}<span class="sr-only">(done)</span>{/if}
 									{#if st === 'current'}<span class="sr-only">(in progress)</span>{/if}
@@ -410,8 +413,8 @@
 								<p class="item-title">{issue.title}</p>
 								<p class="said"><span class="sr-only">You said: </span>“{issue.quote}”</p>
 								<p class="better">
-									<span class="arrow" aria-hidden="true">→</span><span
-										><span class="sr-only">Better: </span>{issue.better_version}</span
+									<Icon name="arrow" class="arrow" /><span
+										><span class="sr-only">{'Better: '}</span>{issue.better_version}</span
 									>
 								</p>
 								<p class="why">{issue.why}</p>
@@ -446,7 +449,7 @@
 							{#each review.suggestions as sg, i (i)}
 								<li>
 									<span class="was">{sg.original}</span>
-									<span class="arrow" aria-hidden="true">→</span><span class="sr-only">try</span>
+									<Icon name="arrow" class="arrow" /><span class="sr-only">try</span>
 									<span>{sg.suggested}</span>
 								</li>
 							{/each}
@@ -559,7 +562,7 @@
 												>{#each [1, 2, 3, 4, 5] as p (p)}<i class:on={p <= review.rubric[key]}
 													></i>{/each}</span
 											>
-											<span class="num">{review.rubric[key]}/5</span>
+											<span>{review.rubric[key]}/5</span>
 										</dd>
 									</div>
 								{/each}
@@ -593,12 +596,7 @@
 		align-content: start;
 		gap: var(--space-6);
 	}
-	.num,
-	.numbers dd,
-	.pause {
-		font-family: var(--face-mono);
-		font-variant-numeric: tabular-nums lining-nums;
-	}
+
 	.dateline {
 		display: flex;
 		flex-wrap: wrap;
@@ -615,7 +613,7 @@
 	}
 	h2 {
 		margin: var(--space-7) 0 var(--space-4);
-		font: 600 var(--step-0) / 1.3 var(--face-sans);
+		font: 400 var(--step-2) / 1.2 var(--face-display);
 	}
 	p {
 		margin: 0;
@@ -626,7 +624,7 @@
 	}
 	.lead {
 		margin: 0 0 var(--space-2);
-		font: italic 400 var(--step--1) / 1.4 var(--face-serif);
+		font: 600 var(--step--1) / 1.4 var(--face-serif);
 		color: var(--ink-2);
 	}
 
@@ -656,7 +654,7 @@
 		height: 1.1rem;
 		border-radius: 50%;
 		border: 1px solid currentColor;
-		font: 500 var(--step--2) / 1 var(--face-mono);
+		font-size: var(--step--2);
 	}
 	li[data-state='current'] .dot {
 		background: var(--ink);
@@ -686,7 +684,7 @@
 
 	/* The review */
 	.gist {
-		font: italic 400 var(--step-3) / 1.35 var(--face-serif);
+		font: 400 var(--step-3) / 1.35 var(--face-serif);
 		text-wrap: pretty;
 		margin-bottom: var(--space-7);
 	}
@@ -708,7 +706,7 @@
 		gap: var(--space-1);
 	}
 	.item-title {
-		font-weight: 600;
+		font: 600 var(--step-1) / 1.35 var(--face-serif);
 	}
 	.said {
 		font: italic 400 var(--step-1) / 1.5 var(--face-serif);
@@ -719,9 +717,9 @@
 		gap: var(--space-2);
 		font: 400 var(--step-1) / 1.5 var(--face-serif);
 	}
-	.arrow {
+	.better :global(.arrow),
+	.suggestions :global(.arrow) {
 		color: var(--accent);
-		font-family: var(--face-sans);
 	}
 	.why {
 		font-size: var(--step--1);
@@ -755,9 +753,11 @@
 		font-size: var(--step--1);
 		color: var(--ink-2);
 	}
+	/* The stats are display figures: Young Serif keeps tabular, lining figures. */
 	.numbers dd {
 		margin: 0;
-		font-size: var(--step-1);
+		font: 400 var(--step-1) / var(--leading-ui) var(--face-display);
+		font-variant-numeric: tabular-nums lining-nums;
 	}
 
 	/* The transcript */
@@ -845,7 +845,7 @@
 		color: var(--ink);
 		border: 1px solid var(--border);
 		border-radius: var(--r-md);
-		font: 400 var(--step--1) / var(--leading-ui) var(--face-sans);
+		font: 400 var(--step--1) / var(--leading-ui) var(--face-serif);
 		text-align: left;
 	}
 	.seg[data-dismissed] .note {

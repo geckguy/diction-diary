@@ -34,21 +34,21 @@
 	--k-starter: #6b4f8f;
 	--k-other: #6b6355;
 
-	/* type: faces */
+	/* type: two faces. Young Serif for display and big numbers, only at 21px or
+	   larger; Newsreader for everything else, UI included. */
 	--face-display: 'Young Serif', Cooper, Georgia, serif;
 	--face-serif: 'Newsreader Variable', Newsreader, 'Iowan Old Style', Georgia, serif;
-	--face-sans: 'Familjen Grotesk Variable', 'Familjen Grotesk', 'Helvetica Neue', Arial, sans-serif;
-	--face-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
-	/* type: scale (rem, 1rem = 16px) */
-	--step--2: 0.8125rem; /* kbd, chart labels */
-	--step--1: 0.875rem; /* captions, leads, legends */
-	--step-0: 1.0625rem; /* UI body */
-	--step-1: 1.25rem; /* reading text: transcripts, quotes */
-	--step-2: 1.375rem; /* margin-note titles */
-	--step-3: clamp(1.375rem, 3.4vw, 1.75rem); /* the gist, section display */
-	--step-4: clamp(2rem, 9vw, 2.75rem); /* the timer */
-	--step-5: clamp(2rem, 5.8vw, 4rem); /* the day's topic */
+	/* type: scale. The root is --step-0 (layout.css), so 1rem renders at 17px;
+	   the px in each comment is what renders. Media queries still use 16px. */
+	--step--2: 0.8125rem; /* 13.8px: chart labels, small figures */
+	--step--1: 0.875rem; /* 14.9px: captions, leads, legends, kbd */
+	--step-0: 1.0625rem; /* 17px (the root itself is 1.0625 × 16px): UI body */
+	--step-1: 1.25rem; /* 21.25px: reading text, item titles, the Record topic */
+	--step-2: 1.375rem; /* 23.4px: margin-note titles, Feedback headings */
+	--step-3: clamp(1.375rem, 3.4vw, 1.75rem); /* 23.4–29.75px: the gist, section display */
+	--step-4: clamp(2rem, 9vw, 2.75rem); /* 34–46.75px: the timer */
+	--step-5: clamp(2rem, 5.8vw, 4rem); /* 34–68px: the day's topic */
 	--leading-tight: 1.1;
 	--leading-ui: 1.55;
 	--leading-read: 1.8;
