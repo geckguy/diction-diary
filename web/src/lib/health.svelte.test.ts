@@ -322,3 +322,29 @@ test('retryModel keeps an unexpected server error apart from the health error', 
 	expect(h.modelRetryError).toBeNull();
 	destroy();
 });
+
+test('a failed retry message clears once the model state moves on', async () => {
+	vi.useFakeTimers();
+	let current = modelError;
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async (url: string) =>
+			url === '/api/model/load'
+				? json(500, { error: 'internal' })
+				: reply([ffmpeg, current, dataDir])
+		)
+	);
+	const { h, destroy } = await start();
+	await h.retryModel();
+	expect(h.modelRetryError).toBe('internal');
+	// The model recovers by itself, loads, then fails again: the old message is stale.
+	current = model('loading', false);
+	await vi.advanceTimersByTimeAsync(3000);
+	expect(h.modelState).toBe('loading');
+	expect(h.modelRetryError).toBeNull();
+	current = modelError;
+	await vi.advanceTimersByTimeAsync(3000);
+	expect(h.modelState).toBe('error');
+	expect(h.modelRetryError).toBeNull();
+	destroy();
+});

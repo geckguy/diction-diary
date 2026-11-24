@@ -6,6 +6,7 @@
 		getToday,
 		listSessions,
 		skipToday,
+		type Session,
 		type SessionStatus,
 		type TodayView
 	} from '#lib/api.ts';
@@ -16,6 +17,8 @@
 	import MarginNote from '#lib/ui/MarginNote.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
 	import { mmss } from '#lib/ui/kinds.ts';
+	import { generations } from '#lib/today/latest.ts';
+	import { groupTakes } from '#lib/today/takes.ts';
 
 	const health = createHealth();
 
@@ -34,12 +37,17 @@
 		return e instanceof Error ? e.message : String(e);
 	}
 
+	// Loading and skipping both replace `today`; only the newest answer lands.
+	const gens = generations();
+
 	async function loadToday() {
+		const current = gens.next();
 		todayError = null;
 		try {
-			today = await getToday();
+			const next = await getToday();
+			if (current()) today = next;
 		} catch (e) {
-			todayError = message(e);
+			if (current()) todayError = message(e);
 		}
 	}
 
@@ -53,15 +61,18 @@
 			(s) => (prepSeconds = s.settings.prep_seconds),
 			() => (prepSeconds = null)
 		);
+		return gens.stop;
 	});
 
 	async function skip() {
+		const current = gens.next();
 		skipping = true;
 		skipError = null;
 		try {
-			today = await skipToday();
+			const next = await skipToday();
+			if (current()) today = next;
 		} catch (e) {
-			skipError = message(e);
+			if (current()) skipError = message(e);
 		} finally {
 			skipping = false;
 		}
@@ -69,6 +80,7 @@
 
 	const canStart = $derived(health.canRecord && today !== null);
 	const showPanel = $derived(health.report !== null && !health.canRecord);
+	const takes = $derived(today === null ? [] : groupTakes(today.sessions_today));
 
 	/** "Tuesday 24 November", read as a local date (a bare ISO date parses as UTC). */
 	function longDate(iso: string): string {
@@ -131,6 +143,16 @@
 
 <svelte:window {onkeydown} />
 
+{#snippet take(s: Session, label: string)}
+	<a href="/sessions/{s.id}">
+		<span class="when"
+			><span class="label">{label}</span>
+			{#if clock(s.created_at)}<span>{clock(s.created_at)}</span>{/if}</span
+		>
+		<Tag tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Tag>
+	</a>
+{/snippet}
+
 <svelte:head>
 	<title>Diction Diary</title>
 </svelte:head>
@@ -138,6 +160,9 @@
 <div class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16">
 	<div class="spread">
 		<main class="min-w-0 pt-12">
+			<!-- The page's own heading comes first, so the health panel's and the
+			     topic's headings sit under it whatever loads first. -->
+			<h1 class="sr-only">Today</h1>
 			{#if health.error !== null}
 				<p class="mb-6 border-l-2 border-accent pl-4">
 					{#if health.error === NETWORK_ERROR}
@@ -198,7 +223,7 @@
 					<time datetime={today.date}>{longDate(today.date)}</time>
 					{#if doneCount !== null}<span>Entry {doneCount + 1}</span>{/if}
 				</p>
-				<h1 class="topic">{today.topic.prompt}</h1>
+				<h2 class="topic">{today.topic.prompt}</h2>
 				<p class="meta">{meta(today.topic.format, today.topic.domain)}</p>
 
 				{#if today.topic.familiarity === 'new' && today.topic.primer}
@@ -244,26 +269,27 @@
 							{today.streak.current === 1 ? 'day running' : 'days running'}
 						</p>
 					{:else}
-						<p class="m-0">No streak yet. Speak today to start one.</p>
+						<p class="m-0">No streak yet.</p>
 					{/if}
 					{#if today.streak.longest > 0}
 						<p class="best m-0">best <span>{today.streak.longest}</span></p>
 					{/if}
 				</div>
 
-				{#if today.sessions_today.length > 0}
+				{#if takes.length > 0}
 					<div>
 						<p id="today-sessions" class="lead">Today’s sessions</p>
 						<ul class="sessions" aria-labelledby="today-sessions">
-							{#each today.sessions_today as s (s.id)}
+							{#each takes as g, i (g.head.id)}
 								<li>
-									<a href="/sessions/{s.id}">
-										<span class="when"
-											><span class="attempt">Attempt {s.attempt}</span>
-											{#if clock(s.created_at)}<span>{clock(s.created_at)}</span>{/if}</span
-										>
-										<Tag tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Tag>
-									</a>
+									{@render take(g.head, `Take ${i + 1}`)}
+									{#if g.retries.length > 0}
+										<ul class="sessions retries">
+											{#each g.retries as r, j (r.id)}
+												<li>{@render take(r, j === 0 ? 'Retry' : `Retry ${j + 1}`)}</li>
+											{/each}
+										</ul>
+									{/if}
 								</li>
 							{/each}
 						</ul>
@@ -382,10 +408,17 @@
 		gap: var(--space-3);
 		white-space: nowrap;
 	}
+	/* Retries hang under their first take, indented: the chain reads as one take
+	   and its second goes. */
+	.retries {
+		margin-top: var(--space-2);
+		padding-inline-start: var(--space-4);
+		gap: var(--space-2);
+	}
 	.sessions a > :global(.tag) {
 		margin-inline-start: auto;
 	}
-	.sessions a:hover .attempt {
+	.sessions a:hover .label {
 		text-decoration: underline;
 	}
 	@media (max-width: 760px) {

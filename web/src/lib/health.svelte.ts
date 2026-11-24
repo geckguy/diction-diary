@@ -86,6 +86,9 @@ export function createHealth(opts: { pollMs?: number } = {}) {
 		try {
 			const next = await getHealth(deep);
 			if (mine !== seq) return;
+			// A failed retry's message is about the state it failed in; once the model
+			// moves on, it no longer applies.
+			if (modelStateOf(next) !== modelStateOf(report)) modelRetryError = null;
 			report = keepLoginCheck(report, next);
 			error = null;
 		} catch (e) {

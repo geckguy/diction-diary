@@ -59,12 +59,18 @@ const story: Topic = {
 	primer: null
 };
 
-const session = (id: number, status: Session['status'], attempt = 1): Session => ({
+const session = (
+	id: number,
+	status: Session['status'],
+	attempt = 1,
+	parent: number | null = null,
+	at = '09:14'
+): Session => ({
 	id,
 	date: '2026-11-24',
 	topic_id: 't-known',
 	attempt,
-	parent_session_id: null,
+	parent_session_id: parent,
 	audio_path: `audio/${id}.webm`,
 	duration_s: 95,
 	status,
@@ -72,7 +78,7 @@ const session = (id: number, status: Session['status'], attempt = 1): Session =>
 	transcriber: null,
 	provider: null,
 	model: null,
-	created_at: '2026-11-24T09:14:00'
+	created_at: `2026-11-24T${at}:00`
 });
 
 const view = (over: Partial<TodayView> = {}): TodayView => ({
@@ -176,7 +182,7 @@ afterEach(() => {
 test('renders prompt, tags and primer for new topics', async () => {
 	stub({ today: view({ topic: fresh }) });
 	render(Page);
-	expect(await screen.findByRole('heading', { level: 1, name: fresh.prompt })).toBeInTheDocument();
+	expect(await screen.findByRole('heading', { level: 2, name: fresh.prompt })).toBeInTheDocument();
 	expect(screen.getByText('An explanation, on nature and environment')).toBeInTheDocument();
 	expect(screen.getByText('New to you')).toBeInTheDocument();
 	expect(screen.getByText(fresh.primer!)).toBeInTheDocument();
@@ -209,14 +215,14 @@ test.each([
 test('buttons disabled until canRecord', async () => {
 	stub({ health: [ffmpeg, installed, loginOk, modelDownloading, dataDir] });
 	render(Page);
-	await screen.findByRole('heading', { level: 1, name: known.prompt });
+	await screen.findByRole('heading', { level: 2, name: known.prompt });
 	expect(await screen.findByText('downloading 42%')).toBeInTheDocument();
 	expect(screen.getByRole('button', { name: 'Start speaking' })).toBeDisabled();
 	expect(screen.getByRole('button', { name: 'Prep first (1:00)' })).toBeDisabled();
 	expect(screen.queryByRole('link', { name: 'Start speaking' })).toBeNull();
 	// The panel sits above the topic.
 	const panel = screen.getByRole('region', { name: 'Health' });
-	const topic = screen.getByRole('heading', { level: 1 });
+	const topic = screen.getByRole('heading', { name: known.prompt });
 	expect(panel.compareDocumentPosition(topic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 	// Progress of the download.
 	expect(screen.getByRole('progressbar', { name: 'Speech model download' })).toHaveAttribute(
@@ -245,14 +251,30 @@ test('Prep hidden when prep_seconds is 0', async () => {
 test('Skip swaps topic', async () => {
 	stub();
 	render(Page);
-	await screen.findByRole('heading', { level: 1, name: known.prompt });
+	await screen.findByRole('heading', { level: 2, name: known.prompt });
 	await fireEvent.click(screen.getByRole('button', { name: 'Skip this topic' }));
 	await vi.advanceTimersByTimeAsync(0);
-	expect(screen.getByRole('heading', { level: 1, name: story.prompt })).toBeInTheDocument();
+	expect(screen.getByRole('heading', { level: 2, name: story.prompt })).toBeInTheDocument();
 	expect(screen.getByText('A story, on food')).toBeInTheDocument();
 	expect(fetch.mock.calls.some((c) => c[0] === '/api/today/skip' && c[1]?.method === 'POST')).toBe(
 		true
 	);
+});
+
+test('headings start at one level and skip none, with the health panel up', async () => {
+	stub({ health: [ffmpeg, installed, loginOk, modelDownloading, dataDir] });
+	render(Page);
+	await screen.findByText('downloading 42%');
+	await screen.findByRole('heading', { name: known.prompt });
+	const levels = screen.getAllByRole('heading').map((h) => Number(h.tagName.slice(1)));
+	expect(levels[0]).toBe(1);
+	levels.forEach((l, i) => i > 0 && expect(l).toBeLessThanOrEqual(levels[i - 1] + 1));
+});
+
+test('while the topic loads there is still a level-one heading', async () => {
+	stub();
+	render(Page);
+	expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
 });
 
 test('Space starts only when focus is not in a field', async () => {
@@ -290,15 +312,39 @@ test('Space does nothing while recording is off', async () => {
 
 test("lists today's sessions with links", async () => {
 	stub({
-		today: view({ sessions_today: [session(12, 'done'), session(13, 'coach_pending', 2)] })
+		today: view({
+			sessions_today: [
+				session(12, 'done', 1, null, '12:33'),
+				session(13, 'coach_pending', 2, 12, '12:35'),
+				session(14, 'done', 1, null, '12:37'),
+				session(15, 'failed', 3, 13, '12:40')
+			]
+		})
 	});
 	render(Page);
 	const list = await screen.findByRole('list', { name: 'Today’s sessions' });
 	const links = within(list).getAllByRole('link');
-	expect(links.map((a) => a.getAttribute('href'))).toEqual(['/sessions/12', '/sessions/13']);
-	expect(links[0]).toHaveTextContent('Done');
-	expect(links[1]).toHaveTextContent('Review pending');
-	expect(links[1]).toHaveTextContent('Attempt 2');
+	expect(links.map((a) => a.getAttribute('href'))).toEqual([
+		'/sessions/12',
+		'/sessions/13',
+		'/sessions/15',
+		'/sessions/14'
+	]);
+	expect(links.map((a) => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+		'Take 1 12:33 Done',
+		'Retry 12:35 Review pending',
+		'Retry 2 12:40 !Failed',
+		'Take 2 12:37 Done'
+	]);
+	// Retries sit in a list nested under their first take.
+	const first = links[0].closest('li')!;
+	const retries = within(first).getByRole('list');
+	expect(
+		within(retries)
+			.getAllByRole('link')
+			.map((a) => a.getAttribute('href'))
+	).toEqual(['/sessions/13', '/sessions/15']);
+	expect(screen.queryByText(/Attempt/)).toBeNull();
 	expect(screen.getByText('Yesterday’s focus')).toBeInTheDocument();
 	expect(screen.getByText('Land the first sentence')).toBeInTheDocument();
 	expect(byText('6 days running')).toBeInTheDocument();
@@ -310,7 +356,8 @@ test('first-day empty state: no focus note, streak 0 copy', async () => {
 	render(Page);
 	expect(await screen.findByText('Entry 1')).toBeInTheDocument();
 	expect(screen.queryByText('Yesterday’s focus')).toBeNull();
-	expect(screen.getByText('No streak yet. Speak today to start one.')).toBeInTheDocument();
+	expect(byText('No streak yet.')).toBeInTheDocument();
+	expect(screen.queryByText(/Speak today/)).toBeNull();
 	expect(screen.queryByText(/days running/)).toBeNull();
 	expect(screen.queryByText(/best/)).toBeNull();
 	expect(screen.queryByRole('list', { name: 'Today’s sessions' })).toBeNull();
