@@ -1,6 +1,7 @@
 <script lang="ts">
 	// A breathing ring that shows the microphone is live. Under reduced motion it
-	// holds its size and shows the level as one of four fixed shades instead.
+	// holds its size and shows the level as one of five fixed shades instead
+	// (0, ¼, ½, ¾ and full).
 	import { reducedMotion } from './motion.svelte.ts';
 
 	let {

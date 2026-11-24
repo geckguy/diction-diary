@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/svelte';
-import { expect, test } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { expect, test, vi } from 'vitest';
 import HealthPanel from './HealthPanel.svelte';
 
 test('HealthPanel shows fix text for failing checks only', () => {
@@ -80,4 +80,30 @@ test('HealthPanel renders a model error detail and fix as given', () => {
 	});
 	expect(screen.getByText('error: out of memory')).toBeInTheDocument();
 	expect(screen.getByText(fix)).toBeInTheDocument();
+});
+
+const modelErr = {
+	ok: false,
+	checks: [
+		{ name: 'transcriber_model', ok: false, detail: 'error: out of memory', fix: 'See the log' }
+	]
+};
+
+test('HealthPanel shows Try loading again when the model state is error', async () => {
+	const onretrymodel = vi.fn();
+	render(HealthPanel, { report: modelErr, modelState: 'error', onretrymodel });
+	await fireEvent.click(screen.getByRole('button', { name: 'Try loading again' }));
+	expect(onretrymodel).toHaveBeenCalledOnce();
+});
+
+test('HealthPanel offers no model retry unless the model state is error', () => {
+	render(HealthPanel, {
+		report: {
+			ok: false,
+			checks: [{ name: 'transcriber_model', ok: false, detail: 'downloading 42%', fix: 'Wait' }]
+		},
+		modelState: 'downloading',
+		onretrymodel: vi.fn()
+	});
+	expect(screen.queryByRole('button', { name: 'Try loading again' })).toBeNull();
 });

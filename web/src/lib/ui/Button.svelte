@@ -1,34 +1,54 @@
 <script lang="ts">
-	// primary is the ember button and is kept for recording actions (Start,
-	// Stop and submit). secondary is the everyday button; quiet reads as a link.
+	// primary is the ember button and is kept for recording actions (Speak now,
+	// Stop, Submit). secondary is the everyday button; quiet reads as a link.
+	// With an href it is a link styled as a button, and gets every attribute but
+	// `type` and `disabled`; a disabled one stays a real, disabled button, since a
+	// link cannot be disabled.
 	import type { Snippet } from 'svelte';
-	import type { HTMLButtonAttributes } from 'svelte/elements';
+	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
 	let {
 		variant = 'secondary',
 		type = 'button',
 		recording = false,
+		href,
+		class: cls,
 		children,
 		...rest
 	}: HTMLButtonAttributes & {
 		variant?: 'primary' | 'secondary' | 'quiet';
 		/** Show the recording dot (primary only). */
 		recording?: boolean;
+		/** Render a link to here, unless disabled. */
+		href?: string;
 		children: Snippet;
 	} = $props();
+
+	const classes = $derived(['btn', variant, cls]);
+	/** What a link can carry: everything but the button-only `disabled`. */
+	const linkAttrs = $derived.by(() => {
+		const { disabled: _, ...attrs } = rest;
+		return attrs as HTMLAnchorAttributes;
+	});
 </script>
 
-<button class={variant} {type} {...rest}
-	>{#if recording}<span class="dot" aria-hidden="true"></span>{/if}{@render children()}</button
->
+{#snippet label()}{#if recording}<span class="dot" aria-hidden="true"
+		></span>{/if}{@render children()}{/snippet}
+
+{#if href !== undefined && !rest.disabled}
+	<a {...linkAttrs} class={classes} {href}>{@render label()}</a>
+{:else}
+	<button {...rest} class={classes} {type}>{@render label()}</button>
+{/if}
 
 <style>
-	button {
+	.btn {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-2);
 		font: 600 var(--step-0) / 1.2 var(--face-sans);
 		cursor: pointer;
+		text-decoration: none;
 		border-radius: var(--r-pill);
 		padding: var(--space-3) var(--space-5);
 		transition:

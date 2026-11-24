@@ -65,6 +65,9 @@ describe('tokens.css', () => {
 	test('the system-dark block matches the data-theme="dark" block', () => {
 		expect(darkMedia).toEqual(dark);
 	});
+	test('dark --k-restart differs from --ok', () => {
+		expect(dark['k-restart']).not.toBe(dark.ok);
+	});
 	test('every light colour has a dark value', () => {
 		expect(Object.keys(dark).sort()).toEqual(Object.keys(light).sort());
 	});

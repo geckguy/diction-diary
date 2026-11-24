@@ -1,3 +1,9 @@
+<script module lang="ts">
+	/** Where the choice is saved. app.html's pre-paint script repeats this literal
+	 * (it runs before any module loads); ThemeToggle.test.ts checks they match. */
+	export const THEME_KEY = 'dd-theme';
+</script>
+
 <script lang="ts">
 	// Light, dark or system. "System" removes data-theme so the page follows
 	// prefers-color-scheme. The choice is saved, but the toggle works without
@@ -5,7 +11,6 @@
 	import { onMount } from 'svelte';
 
 	type Choice = 'light' | 'dark' | 'system';
-	let { storageKey = 'dd-theme' }: { storageKey?: string } = $props();
 
 	const choices: { value: Choice; label: string }[] = [
 		{ value: 'light', label: 'Light' },
@@ -24,8 +29,8 @@
 		theme = t;
 		apply(t);
 		try {
-			if (t === 'system') localStorage.removeItem(storageKey);
-			else localStorage.setItem(storageKey, t);
+			if (t === 'system') localStorage.removeItem(THEME_KEY);
+			else localStorage.setItem(THEME_KEY, t);
 		} catch {
 			// storage blocked: the choice lasts for this page only
 		}
@@ -34,7 +39,7 @@
 	onMount(() => {
 		let saved: string | null = null;
 		try {
-			saved = localStorage.getItem(storageKey);
+			saved = localStorage.getItem(THEME_KEY);
 		} catch {
 			saved = null;
 		}
