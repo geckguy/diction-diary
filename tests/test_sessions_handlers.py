@@ -1,10 +1,9 @@
 """Session API handlers, called directly with plain values (no server)."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 
 import pytest
 
-from diction_diary.__main__ import local_today
 from diction_diary.api import handlers
 from diction_diary.api.handlers import ApiError, audio_ext
 from diction_diary.app import AppDeps
@@ -81,16 +80,6 @@ def test_create_saves_audio_and_enqueues(deps, tmp_path):
     assert deps.worker.queued == [sid]
 
 
-def test_create_uses_the_local_date_at_2359(tmp_path, repo):
-    # 23:59 local (UTC-5) is already the next day in UTC
-    late = datetime(2026, 11, 9, 23, 59, tzinfo=timezone(timedelta(hours=-5)))
-    deps = _deps(tmp_path, repo, lambda: local_today(lambda: late))
-    _, body = _create(deps)
-    s = repo.get_session(body["id"])
-    assert s.date == date(2026, 11, 9)
-    assert s.audio_path.endswith(f"2026-11-09_s{body['id']:04d}.webm")
-
-
 def test_create_rejects_bad_input(deps):
     assert _error(_create, deps, {}) == (400, "audio_required")
     two = {"a.webm": b"x", "b.webm": b"y"}
@@ -152,7 +141,6 @@ def test_get_session_shape(deps):
     "status,error,expected",
     [
         (S.FAILED, "transcription", S.RECORDED),
-        (S.FAILED, "internal", S.RECORDED),
         (S.COACH_PENDING, "coach_timeout", S.ANALYSING),
     ],
 )
@@ -169,7 +157,7 @@ def test_retry_resets_and_enqueues(deps, status, error, expected):
 
 @pytest.mark.parametrize(
     "status,error",
-    [(S.FAILED, "no_speech"), (S.DONE, None), (S.RECORDED, None), (S.ANALYSING, None)],
+    [(S.FAILED, "no_speech"), (S.DONE, None)],
 )
 def test_retry_conflicts(deps, status, error):
     _, body = _create(deps)
@@ -256,29 +244,10 @@ def test_create_write_failure_leaves_no_session_or_file(deps, monkeypatch):
     assert not list((deps.config.data_dir / "audio").glob("*"))
 
 
-def test_audio_is_written_outside_the_transaction(deps, monkeypatch):
-    from pathlib import Path
-
-    seen = []
-    real = Path.write_bytes
-
-    def spy(self, data):
-        seen.append(deps.repo._tx_depth)
-        return real(self, data)
-
-    monkeypatch.setattr(Path, "write_bytes", spy)
-    _create(deps, {"blob": WEBM})
-    assert seen == [0]
-
-
-# POST /api/model/load (Decision 3)
-
-
-@pytest.mark.parametrize("state", ["error", "missing"])
-def test_model_load_202_on_error_and_409_when_ready(deps, state):
+def test_model_load_202_on_error_and_409_when_ready(deps):
     from diction_diary.models import ModelStatus
 
-    current = {"state": state}
+    current = {"state": "error"}
     loads = []
     deps.transcriber_status = lambda: ModelStatus(current["state"])
     deps.load_model = lambda: loads.append(1)

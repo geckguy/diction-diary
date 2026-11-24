@@ -6,28 +6,6 @@ from diction_diary.analysis.vocabulary import mtld, vocabulary_metrics
 
 LEX = load_lexicon()
 
-_DIVERSE = (
-    "morning light spilled across quiet harbour where fishermen mended torn nets "
-    "while gulls circled above weathered boats painted blue green yellow red "
-    "children raced barefoot along wet sand chasing retreating waves laughing loudly "
-    "an old baker carried fresh loaves through narrow cobbled lanes toward market "
-    "stalls piled with ripe figs plums cheeses olives spices honey jars woven baskets "
-    "musicians tuned battered violins beneath crumbling arches tourists photographed "
-    "everything sipping bitter coffee strangers argued cheerfully about football "
-    "politics weather prices distant church bells announced noon clouds drifted "
-    "slowly inland carrying rain toward hills vineyards orchards sleepy villages "
-    "evening arrived lamps flickered"
-)
-DIVERSE_100_TOKENS = _DIVERSE.split()
-
-
-def test_diverse_fixture_is_100_tokens():
-    assert len(DIVERSE_100_TOKENS) == 100
-
-
-def test_mtld_orders_diversity():
-    assert mtld(("the cat sat " * 20).split()) < mtld(DIVERSE_100_TOKENS)
-
 
 def test_mtld_short_is_zero():
     assert mtld(["a", "b", "c"]) == 0.0

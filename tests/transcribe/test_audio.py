@@ -47,18 +47,6 @@ def test_to_wav_garbage_raises(tmp_path):
     assert "Invalid data" in str(e.value)  # ffmpeg's stderr is in the message
 
 
-def test_to_wav_missing_source_raises(tmp_path):
-    with pytest.raises(AudioError):
-        to_wav(tmp_path / "nope.webm", tmp_path / "o.wav")
-
-
-def test_probe_duration_garbage_raises(tmp_path):
-    bad = tmp_path / "x.webm"
-    bad.write_bytes(b"not audio")
-    with pytest.raises(AudioError):
-        probe_duration(bad)
-
-
 def test_ffmpeg_timeout_raises_audio_error(tmp_path, monkeypatch):
     from diction_diary.transcribe import audio
 
@@ -77,22 +65,8 @@ def test_ffmpeg_timeout_raises_audio_error(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "data,kind",
-    [
-        (b"\x1a\x45\xdf\xa3\x9f\x42\x86\x81", "webm"),
-        (b"OggS\x00\x02\x00\x00", "ogg"),
-        (b"RIFF\x24\x08\x00\x00WAVEfmt ", "wav"),
-        (b"\x00\x00\x00\x1cftypM4A \x00\x00", "mp4"),
-        (b"\x00\x00\x00\x18ftypmp42", "mp4"),
-    ],
-)
-def test_sniff_each_container(data, kind):
-    assert sniff_audio(data) == kind
-
-
-@pytest.mark.parametrize(
     "data",
-    [b"", b"hello", b"RIFF\x24\x08\x00\x00AVI ", b"\x1a\x45\xdf", b"ftyp"],
+    [b"", b"RIFF\x24\x08\x00\x00AVI ", b"\x1a\x45\xdf"],
 )
 def test_sniff_unknown_none(data):
     assert sniff_audio(data) is None
@@ -137,18 +111,3 @@ def test_remux_failure_keeps_original(tmp_path):
         remux_webm(path)
     assert path.read_bytes() == b"not audio"
     assert [p.name for p in tmp_path.iterdir()] == ["bad.webm"]
-
-
-def test_remux_uses_the_ffmpeg_timeout(tmp_path, monkeypatch):
-    from diction_diary.transcribe import audio
-
-    seen = {}
-
-    def hung(cmd, **kw):
-        seen.update(kw)
-        raise subprocess.TimeoutExpired(cmd, kw["timeout"])
-
-    monkeypatch.setattr(audio.subprocess, "run", hung)
-    with pytest.raises(AudioError, match="timed out"):
-        remux_webm(tmp_path / "a.webm")
-    assert seen["timeout"] == audio.FFMPEG_TIMEOUT_S

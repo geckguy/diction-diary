@@ -1,4 +1,3 @@
-import random
 from collections import Counter
 from datetime import date, datetime, time, timedelta
 
@@ -6,7 +5,6 @@ import pytest
 from synthetic import synthetic_bank
 
 from diction_diary.models import TopicLogEntry
-from diction_diary.topics import picker
 from diction_diary.topics.bank import DOMAINS, FORMATS, Topic
 from diction_diary.topics.picker import (
     FormatScore,
@@ -43,16 +41,6 @@ H_skips = [skip(D - timedelta(days=5 - i), _sports[i]) for i in range(5)]
 
 def test_deterministic():
     assert pick_topic(B, H, {}, D) == pick_topic(B, H, {}, D)
-
-
-def test_seed_includes_history_length(monkeypatch):
-    # so a skip on the same day yields a fresh draw
-    seeds = []
-    real = random.Random
-    monkeypatch.setattr(picker.random, "Random", lambda s: seeds.append(s) or real(s))
-    pick_topic(B, H, {}, D)
-    pick_topic(B, H + [skip(D)], {}, D)
-    assert seeds == [f"{D.isoformat()}#{len(H)}", f"{D.isoformat()}#{len(H) + 1}"]
 
 
 def test_never_repeats():

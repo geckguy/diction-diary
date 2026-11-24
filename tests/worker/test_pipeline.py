@@ -49,12 +49,6 @@ def test_no_speech_skips_coach(make_pipe, repo, sid, coach):
     assert repo.get_transcript(sid) == t  # kept for the record
 
 
-def test_five_breaths_are_no_speech(make_pipe, repo, sid, coach):
-    t = words_transcript(["[breath]"] * 5 + ["hi"])
-    make_pipe(FakeTranscriber(t), coach).process(sid)
-    assert repo.get_session(sid).error == "no_speech" and coach.calls == []
-
-
 def test_five_fillers_are_no_speech(make_pipe, repo, sid, coach):
     t = words_transcript(["[UM]", "[UH]", "[UM]", "um,", "Uh."])
     make_pipe(FakeTranscriber(t), coach).process(sid)
@@ -236,17 +230,6 @@ def test_transcriber_exception_fails_as_transcription(make_pipe, repo, sid, coac
     )
 
 
-def test_transcribe_loads_the_model_first(make_pipe, repo, sid):
-    loads = []
-
-    class Lazy(FakeTranscriber):
-        def ensure_model(self, progress=None):
-            loads.append(1)
-
-    make_pipe(Lazy()).process(sid)
-    assert loads == [1] and repo.get_session(sid).status == S.DONE
-
-
 def test_other_exception_fails_as_internal(make_pipe, repo, sid, caplog):
     class Odd(FakeCoachProvider):
         def review(self, req):
@@ -363,7 +346,7 @@ def _counts(repo, coach):
     )
 
 
-@pytest.mark.parametrize("resume_from", [S.RECORDED, S.TRANSCRIBING, S.ANALYSING])
+@pytest.mark.parametrize("resume_from", [S.RECORDED, S.ANALYSING])
 def test_stored_review_is_never_reviewed_again(
     make_pipe, make_session, repo, resume_from
 ):

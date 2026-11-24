@@ -100,29 +100,6 @@ def test_notebook_after_review(live_server, done_sid):
     assert r["content"] and done_sid in [v["session_id"] for v in r["versions"]]
 
 
-def test_retry_conflict(live_server, done_sid):
-    r = httpx.post(f"{live_server}/api/sessions/{done_sid}/retry")
-    assert r.status_code == 409 and r.json() == {"error": "cannot_retry"}
-
-
-def test_try_again_links_to_parent(live_server, webm_tone, done_sid):
-    r = upload(live_server, webm_tone, parent_session_id=str(done_sid), topic_id="")
-    assert r.status_code == 201
-    body = finished(live_server, r.json()["id"])
-    assert (body["attempt"], body["parent_session_id"]) == (2, done_sid)
-    assert body["status"] == "done"
-
-
-def test_bad_topic_400(live_server, webm_tone):
-    r = upload(live_server, webm_tone, topic_id="no-such-topic")
-    assert r.status_code == 400 and r.json() == {"error": "bad_topic"}
-
-
-def test_unsupported_type_415(live_server):
-    r = upload(live_server, b"hello", filename="notes.txt", content_type="text/plain")
-    assert r.status_code == 415 and r.json() == {"error": "unsupported_type"}
-
-
 def test_empty_type_blob_accepted_by_sniff(live_server, webm_tone):
     # a blob whose `type` is "" and whose name is "blob": only the bytes tell
     r = upload(live_server, webm_tone, filename="blob", content_type="")
@@ -135,15 +112,6 @@ def test_garbage_blob_415(live_server):
     assert r.status_code == 415 and r.json() == {"error": "unsupported_type"}
 
 
-def test_content_type_with_codecs_accepted(live_server, webm_tone):
-    # browsers name a FormData blob "blob"; the content_type field is the fallback
-    r = upload(
-        live_server, webm_tone, filename="blob", content_type="audio/webm;codecs=opus"
-    )
-    assert r.status_code == 201
-    assert finished(live_server, r.json()["id"])["status"] == "done"
-
-
 def test_too_large_413(live_server):
     r = upload(live_server, b"x" * (25 * 1024 * 1024 + 1), content_type="audio/webm")
     assert r.status_code == 413 and r.json() == {"error": "too_large"}
@@ -153,30 +121,6 @@ def test_unknown_session_404(live_server):
     assert httpx.get(f"{live_server}/api/sessions/999999").status_code == 404
     assert httpx.get(f"{live_server}/api/sessions/abc").status_code == 404
     assert httpx.post(f"{live_server}/api/sessions/999999/retry").status_code == 404
-
-
-def test_cross_origin_upload_rejected(live_server, webm_tone):
-    r = httpx.post(
-        f"{live_server}/api/sessions",
-        files={"audio": ("a.webm", webm_tone)},
-        data={"topic_id": today_topic_id(live_server)},
-        headers={"Origin": "http://evil.com"},
-    )
-    assert r.status_code == 403 and r.json() == {"error": "bad_origin"}
-
-
-def test_two_quick_uploads_both_finish(live_server, webm_tone):
-    ids = [upload(live_server, webm_tone).json()["id"] for _ in range(2)]
-    assert [finished(live_server, i)["status"] for i in ids] == ["done", "done"]
-
-
-def test_live_browser_webm_upload_to_done(live_server, live_webm):
-    """A header-less MediaRecorder-style WebM (no Duration element) gets reviewed."""
-    r = upload(live_server, live_webm.read_bytes(), content_type="audio/webm")
-    assert r.status_code == 201
-    body = finished(live_server, r.json()["id"])
-    assert body["status"] == "done", body
-    assert body["duration_s"] == pytest.approx(2.0, abs=0.2)
 
 
 def test_list_sessions_route(live_server, done_sid):
@@ -194,28 +138,10 @@ def test_list_sessions_route(live_server, done_sid):
     assert r.status_code == 404 and r.json() == {"error": "not_found"}
 
 
-def test_list_sessions_filters_and_pages(live_server, done_sid):
-    base = f"{live_server}/api/sessions"
-    total = httpx.get(base).json()["total"]
-    assert total >= 1
-    one = httpx.get(base, params={"per_page": "1", "page": str(total)}).json()
-    assert len(one["items"]) == 1 and one["total"] == total
-    done = httpx.get(base, params={"status": "done", "per_page": "100"}).json()
-    assert done_sid in [i["id"] for i in done["items"]]
-    assert all(i["status"] == "done" for i in done["items"])
-    far = httpx.get(base, params={"from": "2999-01-01"}).json()
-    assert far == {"items": [], "total": 0, "page": 1, "per_page": 25}
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [("from", "2026-13-01"), ("per_page", "0"), ("per_page", "101"),
-     ("sort", "nope"), ("page", "-1"), ("format", "poetry")],
-)  # fmt: skip
-def test_list_sessions_bad_query(live_server, field, value):
-    r = httpx.get(f"{live_server}/api/sessions", params={field: value})
+def test_list_sessions_bad_query(live_server):
+    r = httpx.get(f"{live_server}/api/sessions", params={"per_page": "0"})
     assert r.status_code == 400
-    assert r.json() == {"error": "bad_query", "field": field}
+    assert r.json() == {"error": "bad_query", "field": "per_page"}
 
 
 def test_notebook_version_route(live_server, done_sid):

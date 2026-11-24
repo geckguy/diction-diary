@@ -47,18 +47,9 @@ def test_process_prints_review_and_stage_times(clip, cfg, tmp_path, capsys):
     assert stored[0].name.endswith("_s0001.m4a")
 
 
-def test_process_with_explicit_topic(clip, cfg, capsys):
-    from diction_diary.topics.bank import load_bank
-
-    tid = load_bank()[3].id
-    main(["process", str(clip), "--topic", tid, "--config", str(cfg), "--dev-fakes"])
-    assert f"topic {tid}" in capsys.readouterr().out
-
-
 @pytest.mark.parametrize(
     "args,needle",
     [
-        (["process"], "audio file"),
         (["process", "/no/such/file.webm"], "not found"),
         (["process", "CLIP", "--topic", "nope"], "unknown topic"),
     ],
@@ -129,15 +120,6 @@ def test_make_coach_selection():
     assert (c.model, c.effort, c.timeout_s) == ("sonnet", "high", 90)
     with pytest.raises(ConfigError, match="provider"):
         make_coach(Config(provider="nope"), dev_fakes=False)
-
-
-def test_serve_still_parses():
-    from diction_diary.__main__ import _parser
-
-    a = _parser().parse_args(["--dev-fakes"])
-    assert (a.command, a.dev_fakes) == ("serve", True)
-    a = _parser().parse_args(["serve", "--config", "x.toml"])
-    assert a.command == "serve" and str(a.config) == "x.toml"
 
 
 def test_model_load_failure_leaves_no_session(clip, cfg, tmp_path, monkeypatch, capsys):

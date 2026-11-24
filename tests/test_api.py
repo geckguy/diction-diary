@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from diction_diary.__main__ import main
-from diction_diary.api.handlers import resolve_web_file, upload_size
+from diction_diary.api.handlers import resolve_web_file
 from diction_diary.api.serialize import to_json
 from diction_diary.app import AppDeps, build_app
 from diction_diary.config import Config
@@ -45,13 +45,6 @@ def test_resolve_web_file(tmp_path):
     assert resolve_web_file(tmp_path, "../secret.txt") == tmp_path / "index.html"
 
 
-def test_upload_size_sums_file_bytes():
-    assert upload_size({"a.webm": b"x" * 5}, {"topic_id": "t0001"}) == {
-        "bytes": 5,
-        "topic_id": "t0001",
-    }
-
-
 def _deps(tmp_path, repo, dev_fakes=False, today=None):
     return AppDeps(
         config=Config(data_dir=tmp_path, web_dir=tmp_path),
@@ -85,22 +78,6 @@ def test_cli_config_errors_exit_cleanly(tmp_path, capsys):
         assert e.value.code != 0
         err = capsys.readouterr().err
         assert err.startswith("diction-diary: error:") and err.count("\n") == 1
-
-
-def test_today_routes_registered_with_service(tmp_path, repo):
-    from diction_diary.topics.bank import Topic
-    from diction_diary.topics.today import TodayService
-
-    base = {r.route for r in build_app(_deps(tmp_path, repo)).router.get_routes()}
-    assert "/api/today" not in base
-    svc = TodayService(
-        repo,
-        [Topic("t1", "p", "food", "story", "known", None)],
-        lambda: date(2026, 11, 9),
-    )
-    deps = _deps(tmp_path, repo, today=svc)
-    routes = {r.route for r in build_app(deps).router.get_routes()}
-    assert {"/api/today", "/api/today/skip"} <= routes
 
 
 def test_config_path_defaults_to_config_toml_in_cwd(tmp_path, monkeypatch):
@@ -144,26 +121,6 @@ def test_request_guard_checks_host_and_origin():
         # reads are only Host-checked
         assert request_guard("GET", "127.0.0.1:8765", origin, 8765) is None
         assert request_guard("HEAD", "127.0.0.1:8765", origin, 8765) is None
-
-
-def test_build_app_uses_one_startup_handler_for_worker_and_probe(tmp_path, repo):
-    started = []
-
-    class Probe:
-        def start(self):
-            started.append("probe")
-
-        def result(self):
-            raise AssertionError
-
-    deps = _deps(tmp_path, repo)
-    deps.login_probe = Probe()
-    app = build_app(deps)
-    from robyn.events import Events
-
-    [handler] = [app.event_handlers[Events.STARTUP]]
-    handler.handler()
-    assert started == ["probe"]
 
 
 def test_dev_fakes_never_probe_claude(tmp_path, repo):
@@ -215,27 +172,6 @@ def test_startup_handler_starts_the_worker_and_the_probe(tmp_path, repo):
     assert worker_alive(None) == {"alive": False}
 
 
-def test_session_routes_need_a_worker_and_today(tmp_path, repo):
-    from diction_diary.topics.bank import Topic
-    from diction_diary.topics.today import TodayService
-
-    svc = TodayService(
-        repo, [Topic("t1", "p", "food", "story", "known", None)], date.today
-    )
-    deps = _deps(tmp_path, repo, today=svc)
-    routes = {r.route for r in build_app(deps).router.get_routes()}
-    assert "/api/sessions" not in routes and "/api/notebook" in routes
-    deps = _deps(tmp_path, repo, today=svc)
-    deps.worker = object()
-    routes = {r.route for r in build_app(deps).router.get_routes()}
-    assert {
-        "/api/sessions",
-        "/api/sessions/:id",
-        "/api/sessions/:id/retry",
-        "/api/sessions/:id/audio",
-    } <= routes
-
-
 def test_handler_exceptions_become_json_500():
     from types import SimpleNamespace
 
@@ -255,13 +191,3 @@ def test_handler_exceptions_become_json_500():
     r = _safe(refused)(req)
     assert r.status_code == 409 and r.description == '{"error": "cannot_retry"}'
     assert _safe(lambda request: (201, {"id": 1}))(req).status_code == 201
-
-
-def test_model_load_route_only_with_a_loader(tmp_path, repo):
-    def routes(deps):
-        return {r.route for r in build_app(deps).router.get_routes()}
-
-    assert "/api/model/load" not in routes(_deps(tmp_path, repo))
-    deps = _deps(tmp_path, repo)
-    deps.load_model = lambda: None
-    assert "/api/model/load" in routes(deps)

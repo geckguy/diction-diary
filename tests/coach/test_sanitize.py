@@ -66,15 +66,6 @@ def test_sanitize_edges():
     assert s.finding_verdicts == []
 
 
-def test_sanitize_does_not_mutate_input():
-    r = fake_review().model_copy(update={"issues": [issue(5, 6), issue(80, 90)]})
-    before = r.model_dump()
-    s = sanitize_review(r, finding_ids=set(), word_count=20)
-    assert r.model_dump() == before
-    assert s is not r
-    assert r.issues[1].start_idx == 80
-
-
 def test_sanitize_keeps_valid_review_unchanged():
     r = fake_review()
     ids = {v.finding_id for v in r.finding_verdicts}

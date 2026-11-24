@@ -89,13 +89,6 @@ def test_download_reports_progress_then_loads():
     assert t.status().state == "ready"
 
 
-def test_ensure_model_loads_once():
-    t = Stub()
-    t.ensure_model()
-    t.ensure_model()
-    assert t.loads == 1
-
-
 def test_load_failure_moves_to_error_and_keeps_the_reason():
     t = Stub(fail_load=True)
     with pytest.raises(TranscriberError, match="out of memory"):
@@ -134,6 +127,7 @@ def test_loaded_model_keeps_ready_on_ensure():
     t.ensure_model()
     t.ensure_model()
     assert t.status().state == "ready"
+    assert t.loads == 1
 
 
 def test_transcribe_before_any_load_raises():

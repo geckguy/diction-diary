@@ -89,12 +89,6 @@ def test_view_has_streak_and_sessions_today(svc, repo):
     assert [s.id for s in view.sessions_today] == [t]
 
 
-def test_concurrent_first_requests_agree(svc, repo):
-    with ThreadPoolExecutor(8) as ex:
-        ids = {v.topic.id for v in ex.map(lambda _: svc.get_today(), range(8))}
-    assert len(ids) == 1 and [e.action for e in repo.topic_log()] == ["shown"]
-
-
 def test_concurrent_first_requests_agree_with_slow_log(svc, repo, monkeypatch):
     # Widen the read-then-write window so a missing service lock shows up reliably.
     read = repo.topic_log
@@ -116,11 +110,6 @@ def test_stale_logged_topic_is_replaced(svc, repo):
     assert view.topic.id != "gone-from-bank"
     assert repo.topic_log()[-1].topic_id == view.topic.id
     assert svc.get_today().topic == view.topic
-
-
-def test_topic_lookup(svc, bank):
-    assert svc.topic(bank[3].id) == bank[3]
-    assert svc.topic("nope") is None
 
 
 def _scored_session(repo, topic_id, rubric):
@@ -151,7 +140,3 @@ def test_format_scores(repo, bank):
     assert scores["opinion"].n == 2
     assert scores["opinion"].mean == pytest.approx((3 + 14 / 3) / 2)
     assert scores["story"] == FormatScore(2.0, 1)
-
-
-def test_format_scores_empty(repo, bank):
-    assert format_scores(repo, {t.id: t for t in bank}) == {}

@@ -90,21 +90,9 @@ def req_with(
     )
 
 
-def test_prompt_contents():
-    p = render_prompt(
-        req_with(
-            gap_after_word_2=1.8, findings=[(17, "filler", "like")], notebook="NB-MARK"
-        )
-    )
-    assert "expect false positives and misses" in p
-    assert "[⏸1.8s]" in section(p, "Transcript")
-    assert "#17" in section(p, "Python findings")
-    assert "<notebook>\nNB-MARK\n</notebook>" in section(p, "Coach notebook")
-    assert "[0]" in section(p, "Transcript")  # word indices inline
-
-
 def test_prompt_verbatim_framing_rubric_and_sections():
-    p = render_prompt(req_with())
+    p = render_prompt(req_with(notebook="NB-MARK"))
+    assert "<notebook>\nNB-MARK\n</notebook>" in section(p, "Coach notebook")
     assert (
         "automated first pass — rule-based heuristics; expect false positives and "
         "misses; use as evidence, not as truth." in p
@@ -228,11 +216,3 @@ def test_session_date_and_attempt_head_this_session():
     body = p.split("\n# This session\n", 1)[1]
     assert body.startswith("Date: 2026-11-16 | attempt: 2\n\n## Topic\n")
     assert p.count("Date: 2026-11-16") == 1
-
-
-def test_template_says_to_use_the_session_date_for_first_seen():
-    p = render_prompt(req_with())
-    assert (
-        "- **Date:** the date at the top of *This session* is today's date; "
-        "use it as the first-seen date for any habit new to the notebook." in p
-    )

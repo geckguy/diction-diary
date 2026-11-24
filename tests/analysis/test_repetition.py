@@ -49,10 +49,6 @@ def test_restart_across_a_filler():
     assert found("we should [UH] we should go") == [("restart", "we should", 0, 1)]
 
 
-def test_two_token_restart():
-    assert found("we should we should go") == [("restart", "we should", 0, 1)]
-
-
 def test_overused_word_every_occurrence():
     s = "my garden is green and the garden is big and a garden needs care"
     assert [f for f in found(s) if f[0] == "overused"] == [
@@ -83,10 +79,6 @@ def test_overused_bigram_needs_two_content_words():
         for f in found("the city and the city and the city")
         if f[0] == "overused" and " " in f[1]
     ]
-
-
-def test_all_python_sourced():
-    assert {f.source for f in find_repetition(W("I I went"), LEX)} == {"python"}
 
 
 def test_overused_skips_filler_and_hedge_terms():

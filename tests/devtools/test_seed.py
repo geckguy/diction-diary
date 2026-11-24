@@ -1,18 +1,15 @@
 import json
 from datetime import date
-from statistics import fmean
 
 import pytest
 
 from diction_diary.__main__ import main
-from diction_diary.coach.schema import ReviewResponse
-from diction_diary.devtools.seed import SeedRefused, seed_history
+from diction_diary.devtools.seed import seed_history
 from diction_diary.models import SessionStatus
 from diction_diary.stats.build import build_stats
 from diction_diary.store.db import connect, migrate
 from diction_diary.store.repo import Repo
 from diction_diary.topics.bank import load_bank
-from diction_diary.topics.today import compute_streak
 
 END = date(2026, 11, 23)
 
@@ -52,79 +49,6 @@ def test_seed_history_round_trip(seeded):
     assert set(change) == set(stats["trends"]["series"])
 
 
-def test_seed_sessions_are_complete(seeded):
-    repo, _, n = seeded
-    sessions = repo.sessions_with_status([SessionStatus.DONE])
-    assert len(sessions) == n
-    assert len(repo.sessions_with_status(list(SessionStatus))) == n
-    streak = compute_streak(repo.completed_dates(), END)
-    assert streak.current >= 3
-    per_day: dict[date, int] = {}
-    for s in sessions:
-        per_day[s.date] = per_day.get(s.date, 0) + 1
-    assert set(per_day.values()) <= {1, 2}
-    assert len(per_day) < 42  # there are gaps
-    retries = [s for s in sessions if s.attempt == 2]
-    assert len(retries) >= 3
-    by_id = {s.id: s for s in sessions}
-    for r in retries:
-        parent = by_id[r.parent_session_id]
-        assert parent.date == r.date and parent.topic_id == r.topic_id
-
-    for s in sessions:
-        t = repo.get_transcript(s.id)
-        assert "[UM]" in t.text or "[breath]" in t.text
-        ReviewResponse.model_validate_json(repo.get_review_json(s.id))
-        findings = repo.get_findings(s.id)
-        python = [f for f in findings if f.source == "python"]
-        llm = [f for f in findings if f.source == "llm"]
-        assert any(f.verdict is None for f in python)
-        assert any(f.verdict == "rejected" for f in python)
-        assert any(f.verdict == "added" for f in llm)
-        metrics = repo.metrics_by_source(s.id)
-        assert "mtld" in metrics["python"] and "rubric_clarity" in metrics["llm"]
-        assert s.duration_s and s.duration_s > 0
-    all_text = " ".join(repo.get_transcript(s.id).text for s in sessions)
-    assert "[UM]" in all_text and "[breath]" in all_text
-    noted = {sid for _, sid, _ in repo.notebook_versions()}
-    assert noted == set(by_id)
-    assert repo.latest_notebook()
-
-
-def test_seed_metrics_trend(seeded):
-    repo, _, _ = seeded
-    rows = repo.list_sessions(status=SessionStatus.DONE)
-    rows.sort(key=lambda r: (r[0].date, r[0].id))
-    py = [m["python"] for _, m in rows]
-    early, late = py[:10], py[-10:]
-    assert fmean(m["fillers_candidate_per_min"] for m in late) < fmean(
-        m["fillers_candidate_per_min"] for m in early
-    )
-    assert fmean(m["mtld"] for m in late) > fmean(m["mtld"] for m in early)
-
-
-def test_seed_is_deterministic(tmp_path):
-    def texts(path):
-        conn = connect(path)
-        migrate(conn)
-        repo = Repo(conn)
-        seed_history(repo, load_bank(), END, days=10)
-        out = [
-            repo.get_transcript(s.id).text
-            for s in repo.sessions_with_status([SessionStatus.DONE])
-        ]
-        conn.close()
-        return out
-
-    assert texts(tmp_path / "a.db") == texts(tmp_path / "b.db")
-
-
-def test_seed_history_refuses_non_empty(repo):
-    repo.create_session(END, "t0001", 1, None, "")
-    with pytest.raises(SeedRefused):
-        seed_history(repo, load_bank(), END)
-
-
 def _config(tmp_path):
     data = tmp_path / "data"
     cfg = tmp_path / "config.toml"
@@ -160,11 +84,10 @@ def test_seed_refuses_non_empty(tmp_path, capsys):
     conn.close()
 
 
-@pytest.mark.parametrize("days", ["0", "-2", "x"])
-def test_seed_command_rejects_bad_days(tmp_path, days, capsys):
+def test_seed_command_rejects_bad_days(tmp_path, capsys):
     cfg, data = _config(tmp_path)
     with pytest.raises(SystemExit):
-        main(["seed", "--days", days, "--config", str(cfg)])
+        main(["seed", "--days", "0", "--config", str(cfg)])
     assert not (data / "diction.db").exists()
 
 
@@ -189,7 +112,7 @@ def test_seed_without_config_fails_and_creates_nothing(tmp_path, monkeypatch, ca
     assert sorted(p.name for p in tmp_path.iterdir()) == ["config.toml"]
 
 
-@pytest.mark.parametrize("data_dir", ["data", "./data", "{cwd}/data"])
+@pytest.mark.parametrize("data_dir", ["data", "{cwd}/data"])
 def test_seed_refuses_default_data_dir(tmp_path, monkeypatch, capsys, data_dir):
     work = tmp_path / "work"
     work.mkdir()

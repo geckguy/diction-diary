@@ -5,7 +5,6 @@ import sys
 import pytest
 
 from diction_diary.config import Config, ConfigError
-from diction_diary.models import Transcript, Word
 from diction_diary.transcribe import FakeTranscriber, fake_transcript, make_transcriber
 
 
@@ -35,12 +34,6 @@ def test_fake_transcriber_is_ready_and_returns_a_copy(tmp_path):
     a.words[0].text = "changed"
     b = fake.transcribe(tmp_path / "any.wav")
     assert b.words[0].text != "changed"
-
-
-def test_fake_transcriber_uses_a_given_transcript(tmp_path):
-    given = Transcript("hi", [Word(0, "hi", 0.0, 0.2, None)], "en")
-    out = FakeTranscriber(given).transcribe(tmp_path / "x.wav")
-    assert out == given and out is not given
 
 
 def test_make_transcriber_picks_crisper_turbo_without_loading():

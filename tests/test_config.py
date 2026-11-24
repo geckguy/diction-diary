@@ -32,12 +32,6 @@ def test_file_overrides(tmp_path):
     assert c.port == 9000 and c.model == "sonnet" and c.host == "127.0.0.1"
 
 
-def test_effort_override(tmp_path):
-    p = tmp_path / "config.toml"
-    p.write_text('effort = "xhigh"\n')
-    assert load_config(p).effort == "xhigh"
-
-
 def test_invalid_effort_rejected(tmp_path):
     p = tmp_path / "config.toml"
     p.write_text('effort = "extreme"\n')

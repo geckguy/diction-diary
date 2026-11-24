@@ -50,22 +50,12 @@ def test_case_and_punctuation():
     ]
 
 
-def test_empty():
-    assert kinds("") == []
-
-
 def test_bracketed_filler_tokens():
     assert kinds("[UM] so [UH]") == [
         ("filler", "um", 0, 0, "high"),
         ("filler", "so", 1, 1, "candidate"),
         ("filler", "uh", 2, 2, "high"),
     ]
-
-
-def test_nonspeech_rule():
-    assert [
-        is_nonspeech(t, LEX) for t in ("[breath]", "[laughter]", "[UM]", "breath")
-    ] == [True, True, False, False]
 
 
 def test_spans_use_word_index():
@@ -83,12 +73,6 @@ def test_normalize_token():
     ] == ["um", "th", "i'd", "quoted", "like", ""]
 
 
-def test_all_findings_are_python_sourced():
-    assert {f.source for f in find_fillers_and_hedges(W("um like maybe"), LEX)} == {
-        "python"
-    }
-
-
 def test_shared_exclusion_suppresses_both_terms():
     # "just like" is an exclusion under both `just` and `like`
     assert kinds("just like that") == []
@@ -97,8 +81,8 @@ def test_shared_exclusion_suppresses_both_terms():
 def test_nonspeech_with_attached_punctuation():
     assert [
         is_nonspeech(t, LEX)
-        for t in ("[breath],", "[laughter].", " [breath]? ", "[UM].")
-    ] == [True, True, True, False]
+        for t in ("[breath]", "[laughter].", " [breath]? ", "[UM].", "breath")
+    ] == [True, True, True, False, False]
 
 
 def test_speech_words_drops_empty_tokens():

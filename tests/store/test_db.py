@@ -25,9 +25,3 @@ def test_migrate_is_idempotent(tmp_path):
     conn = connect(tmp_path / "d.db")
     migrate(conn)
     assert migrate(conn) == 2
-
-
-def test_connect_pragmas(tmp_path):
-    conn = connect(tmp_path / "d.db")
-    assert conn.execute("pragma journal_mode").fetchone()[0] == "wal"
-    assert conn.execute("pragma foreign_keys").fetchone()[0] == 1

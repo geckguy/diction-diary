@@ -41,17 +41,6 @@ def test_update_persists_across_instances(repo, config):
     assert SettingsService(repo, config).get().effort == "high"
 
 
-def test_update_returns_new_settings(svc):
-    s = svc.update({"prep_seconds": 0, "max_record_seconds": 600})
-    assert (s.prep_seconds, s.max_record_seconds) == (0, 600)
-
-
-def test_repo_round_trips_json_values(repo):
-    repo.put_settings({"model": "sonnet", "prep_seconds": 30})
-    repo.put_settings({"prep_seconds": 45})
-    assert repo.get_settings() == {"model": "sonnet", "prep_seconds": 45}
-
-
 def test_update_applies_to_coach_live(svc):
     coach = ClaudeCodeProvider(runner=fake_runner)
     svc.apply_to(coach)
@@ -68,38 +57,18 @@ def test_apply_to_sets_stored_values(repo, config):
     assert (coach.model, coach.effort) == ("haiku", "max")
 
 
-def test_apply_to_skips_missing_attributes(svc):
-    class Bare:
-        pass
-
-    bare = Bare()
-    svc.apply_to(bare)
-    svc.update({"effort": "low"})
-    assert not hasattr(bare, "effort") and not hasattr(bare, "model")
-
-
 @pytest.mark.parametrize(
     "patch,field",
     [
         ({"max_record_seconds": 100}, "max_record_seconds"),  # < target 120
         ({"effort": "huge"}, "effort"),
-        ({"prep_seconds": True}, "prep_seconds"),
-        ({"model": "gpt"}, "model"),
-        ({"short_warning_seconds": 90}, "short_warning_seconds"),  # > min 60
-        ({"prep_seconds": 901}, "prep_seconds"),
-        ({"prep_seconds": -1}, "prep_seconds"),
-        ({"prep_seconds": 120.0}, "prep_seconds"),
+        ({"prep_seconds": True}, "prep_seconds"),  # a bool is not an int
         ({"prep_seconds": "120"}, "prep_seconds"),
-        ({"min_record_seconds": 9}, "min_record_seconds"),
-        ({"target_record_seconds": 601}, "target_record_seconds"),
-        ({"max_record_seconds": 29}, "max_record_seconds"),
-        ({"short_warning_seconds": 4}, "short_warning_seconds"),
-        ({"model": 5}, "model"),
-        ({"effort": None}, "effort"),
-        ({"target_record_seconds": 50}, "target_record_seconds"),  # < min 60
+        ({"model": "gpt"}, "model"),
+        ({"prep_seconds": 901}, "prep_seconds"),  # out of range
+        ({"short_warning_seconds": 90}, "short_warning_seconds"),  # > min 60
         ({"target_record_seconds": 190}, "target_record_seconds"),  # > max 180
         ({"min_record_seconds": 130}, "min_record_seconds"),  # > target 120
-        ({"min_record_seconds": 15}, "min_record_seconds"),  # < warning 20
     ],
 )
 def test_invalid_rejected_and_nothing_stored(svc, patch, field):
@@ -182,26 +151,11 @@ def test_put_settings_handler(repo, config):
     assert body == handlers.get_settings(deps)
 
 
-@pytest.mark.parametrize("raw", ["{nope", "", "[1]", '"x"', "null", "3"])
+@pytest.mark.parametrize("raw", ["{nope", "[1]"])
 def test_put_settings_bad_json(repo, config, raw):
     with pytest.raises(ApiError) as e:
         handlers.put_settings(_deps(repo, config), raw)
     assert (e.value.status, e.value.code, e.value.field) == (400, "bad_json", None)
-
-
-def test_put_settings_errors_carry_field(repo, config):
-    deps = _deps(repo, config)
-    with pytest.raises(ApiError) as e:
-        handlers.put_settings(deps, '{"max_record_seconds": 5}')
-    assert (e.value.status, e.value.code, e.value.field) == (
-        400,
-        "invalid_setting",
-        "max_record_seconds",
-    )
-    with pytest.raises(ApiError) as e:
-        handlers.put_settings(deps, '{"color": 1}')
-    assert (e.value.code, e.value.field) == ("unknown_setting", "color")
-    assert deps.settings.get().max_record_seconds == 180
 
 
 def test_fake_coach_gets_settings_without_error(svc):

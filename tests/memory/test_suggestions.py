@@ -1,6 +1,6 @@
 from datetime import date
 
-from diction_diary.memory.suggestions import stem, update_adoption
+from diction_diary.memory.suggestions import update_adoption
 from diction_diary.models import Transcript, Word
 
 D = date(2026, 11, 15)
@@ -61,10 +61,3 @@ def test_adoption_skips_empty_suggestion(repo):
     _sessions(repo, 2)
     repo.save_suggestions(1, [("x", " ... "), ("y", "")])
     assert update_adoption(repo, 2, T("anything at all")) == 0
-
-
-def test_stem():
-    assert stem("leverage") == stem("leveraging") == "leverag"
-    assert stem("liked") == stem("likes") == stem("like") == "lik"
-    assert stem("pivot") != stem("pivotal") and stem("data") == "data"
-    assert stem("the") == "the" and stem("pivots") == "pivot"

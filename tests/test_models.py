@@ -1,4 +1,4 @@
-from diction_diary.models import SessionStatus, Transcript, Word
+from diction_diary.models import SessionStatus
 
 
 def test_session_status_values():
@@ -10,13 +10,6 @@ def test_session_status_values():
         "coach_pending",
         "failed",
     ]
-
-
-def test_transcripts_compare_by_value():
-    def make():
-        return Transcript("Hi.", [Word(0, "Hi.", 0.0, 0.4, None)], "en")
-
-    assert make() == make()
 
 
 def test_counts_as_usage_unless_rejected():

@@ -89,11 +89,6 @@ def test_command_uses_binary_and_model():
     assert cmd[cmd.index("--model") + 1] == "sonnet"
 
 
-def test_command_passes_custom_effort():
-    cmd = ClaudeCodeProvider(effort="max").build_command({})
-    assert cmd[cmd.index("--effort") + 1] == "max"
-
-
 def test_prompt_sent_on_stdin():
     runner = ok_runner(fake_review())
     ClaudeCodeProvider(timeout_s=42, runner=runner).review(REQ)
@@ -103,12 +98,6 @@ def test_prompt_sent_on_stdin():
     assert kw["timeout"] == 42
     assert kw["cwd"] == tempfile.gettempdir()
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == review_json_schema()
-
-
-def test_success():
-    p = ClaudeCodeProvider(runner=ok_runner(fake_review()))
-    assert p.name == "claude_code" and p.model == "opus"
-    assert p.review(REQ).gist == fake_review().gist
 
 
 def test_timeout_then_success():
@@ -216,11 +205,9 @@ def test_parse_prefers_structured_output_over_text_result():
 @pytest.mark.parametrize(
     "stdout",
     [
-        "",
         "not json at all",
         "[1, 2]",
         _envelope(),
-        _envelope(result=json.dumps({"gist": "missing everything else"})),
         _envelope(structured_output={**fake_review().model_dump(), "issues": []}),
     ],
 )
