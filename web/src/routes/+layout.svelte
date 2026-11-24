@@ -26,8 +26,13 @@
 	// The record screen is focus mode: no header.
 	const focus = $derived(path === '/record' || path.startsWith('/record/'));
 
+	const under = (p: string) => path === p || path.startsWith(`${p}/`);
+
 	function current(href: string): boolean {
-		return href === '/' ? path === '/' : path === href || path.startsWith(`${href}/`);
+		if (href === '/') return path === '/';
+		// A session is an entry in History.
+		if (href === '/history' && under('/sessions')) return true;
+		return under(href);
 	}
 </script>
 
@@ -40,7 +45,7 @@
 		class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-line px-4 py-4 sm:px-8 lg:px-16"
 	>
 		<p class="m-0 font-display text-step-1">Diction Diary</p>
-		<nav aria-label="Main" class="order-last w-full sm:order-none sm:w-auto sm:flex-1">
+		<nav aria-label="Main" class="w-full sm:w-auto sm:flex-1">
 			<ul class="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0">
 				{#each links as link (link.href)}
 					<li>
@@ -53,6 +58,8 @@
 				{/each}
 			</ul>
 		</nav>
+		<!-- After the nav, in reading order and on screen: at phone width it takes the
+		     last row rather than pushing the nav down. -->
 		<ThemeToggle />
 	</header>
 {/if}

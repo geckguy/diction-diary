@@ -58,3 +58,16 @@ test('Today is current only on its own page, not on every path', () => {
 	expect(screen.getByRole('link', { name: 'Today' })).not.toHaveAttribute('aria-current');
 	expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page');
 });
+
+test('a session is an entry in History, so History is current there', () => {
+	at('/sessions/54');
+	expect(screen.getByRole('link', { name: 'History' })).toHaveAttribute('aria-current', 'page');
+	expect(screen.getByRole('link', { name: 'Today' })).not.toHaveAttribute('aria-current');
+});
+
+test('the nav comes before the theme toggle', () => {
+	at('/');
+	const nav = screen.getByRole('navigation', { name: 'Main' });
+	const toggle = screen.getByRole('group', { name: 'Theme' });
+	expect(nav.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
