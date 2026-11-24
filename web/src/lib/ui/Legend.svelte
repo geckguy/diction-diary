@@ -7,7 +7,9 @@
 	let { kinds = [...KINDS] }: { kinds?: FindingKind[] } = $props();
 </script>
 
-<ul class="legend" aria-label="What the marks mean">
+<!-- role="list": Safari drops list semantics from a ul styled list-style: none. -->
+<!-- svelte-ignore a11y_no_redundant_roles -->
+<ul class="legend" role="list" aria-label="What the marks mean">
 	{#each kinds as kind (kind)}
 		<li>
 			<span class="sample"><Highlight {kind} text={kindInfo[kind].sample} announce={false} /></span>

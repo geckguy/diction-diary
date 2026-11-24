@@ -34,3 +34,8 @@ test('Legend shows only the kinds asked for, in the order given', () => {
 	expect(items[0]).toHaveTextContent('hedge');
 	expect(items[1]).toHaveTextContent('filler');
 });
+
+test('Legend keeps its list role where list-style: none would drop it (Safari)', () => {
+	render(Legend);
+	expect(screen.getByRole('list', { name: 'What the marks mean' })).toHaveAttribute('role', 'list');
+});
