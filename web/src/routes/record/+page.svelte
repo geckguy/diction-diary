@@ -9,6 +9,7 @@
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
 	import { createHealth, NETWORK_ERROR } from '#lib/health.svelte.ts';
 	import {
+		COUNTDOWN,
 		hasTake,
 		initial,
 		keyEvent,
@@ -307,28 +308,84 @@
 	const phase = $derived(flow?.phase ?? null);
 	const confirm = $derived(flow?.confirm ?? null);
 
-	// The confirm takes focus when it opens. Cancelled, focus goes back to Redo,
-	// or to the link the speaker was leaving by.
-	let lastConfirm: typeof confirm = null;
+	/**
+	 * What the live region says: each phase once, as it starts. The count and the
+	 * clock are left out, so ticks never re-announce.
+	 */
+	const announcement = $derived.by(() => {
+		switch (phase) {
+			case 'countdown':
+				return `Recording starts in ${COUNTDOWN} seconds`;
+			case 'recording':
+				return 'Recording';
+			case 'review':
+				return `Recording stopped, ${mmss(flow?.elapsed ?? 0)}`;
+			case 'short':
+				return 'Too short';
+			case 'uploading':
+				return 'Uploading';
+			case 'upload_failed':
+				return 'Upload failed';
+			default:
+				return '';
+		}
+	});
+
+	// Focus follows the flow, so it never falls to <body> when a button unmounts.
+	// A phase change focuses that phase's primary control (the first load leaves
+	// focus alone, except that prep focuses its notes). The confirm takes focus
+	// when it opens; cancelled, focus goes back to Redo, or to the link the
+	// speaker was leaving by.
+	let last: { phase: typeof phase; confirm: typeof confirm } = { phase: null, confirm: null };
 	$effect(() => {
-		const c = confirm;
-		const p = phase; // the confirm's buttons remount when the phase changes under it
-		void p;
-		const was = lastConfirm;
-		lastConfirm = c;
-		if (main === null) return;
-		let target: HTMLElement | null = null;
-		if (c !== null) target = main.querySelector('[data-focus="discard"]');
-		else if (was !== null && flow !== null && hasTake(flow.phase))
-			target = main.querySelector(was === 'leave' ? '.back a' : '[data-focus="redo"]');
-		if (target !== null && document.activeElement !== target) target.focus();
+		const now = { phase, confirm };
+		const was = last;
+		last = now;
+		if (main === null || now.phase === null) return;
+		let target: string | null = null;
+		if (now.confirm !== null) {
+			// Also when the phase changes under it: its buttons are new.
+			if (was.confirm === null || was.phase !== now.phase) target = '[data-focus="discard"]';
+		} else if (was.confirm !== null && was.phase === now.phase) {
+			target = was.confirm === 'leave' ? '.back a' : '[data-focus="redo"]';
+		} else if (was.phase !== now.phase && (was.phase !== null || now.phase === 'prep')) {
+			target = '[data-focus="primary"]';
+		}
+		if (target !== null) {
+			wanted = target;
+			focusWanted();
+		}
+	});
+
+	/**
+	 * The control focus is waiting for. Start speaking is disabled while the mic
+	 * reopens after a discard, so the move is retried once it is enabled, as long
+	 * as focus has not gone anywhere else meanwhile.
+	 */
+	let wanted: string | null = null;
+	function focusWanted() {
+		if (wanted === null || main === null) return;
+		const el = main.querySelector<HTMLElement>(wanted);
+		if (el === null || (el as HTMLButtonElement).disabled) return;
+		wanted = null;
+		if (document.activeElement !== el) el.focus();
+	}
+	$effect(() => {
+		if (!canStart) return;
+		if (document.activeElement === null || document.activeElement === document.body) focusWanted();
+		else wanted = null;
 	});
 	const micReady = $derived(recorder.mic === 'ready');
 	const canStart = $derived(micReady && health.canRecord);
 	/** The health panel shows only before a take starts. */
 	const idle = $derived(phase === 'ready' || phase === 'prep');
 	const showPanel = $derived(idle && health.report !== null && !health.canRecord);
-	const silent = $derived(micReady && recorder.silentFor >= SILENT_AFTER);
+	/** Silence means something only while the mic is live for a take, never after Stop. */
+	const silent = $derived(
+		micReady &&
+			recorder.silentFor >= SILENT_AFTER &&
+			(phase === 'ready' || phase === 'countdown' || phase === 'recording')
+	);
 	/** The ring reads in decibels: -60 dBFS is empty, 0 dBFS is full. */
 	const ringLevel = $derived(
 		recorder.level > 0 ? Math.max(0, Math.min(1, 1 + (20 * Math.log10(recorder.level)) / 60)) : 0
@@ -367,6 +424,8 @@
 
 <main class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16" bind:this={main}>
 	<p class="back"><a href="/">Back to today</a></p>
+	<!-- Always mounted, so a change is announced: a region added with its text often is not. -->
+	<p id="phase-status" class="sr-only" role="status">{announcement}</p>
 
 	{#if limits === null || flow === null}
 		{#if loadError !== null}
@@ -435,7 +494,7 @@
 				</p>
 				<label class="pad">
 					<span class="pad-label">Notes (not saved, cleared when you start)</span>
-					<textarea bind:value={notes} rows="6"></textarea>
+					<textarea bind:value={notes} rows="6" data-focus="primary"></textarea>
 				</label>
 				<div class="actions">
 					<Button variant="primary" onclick={() => dispatch({ type: 'SPEAK' })} disabled={!canStart}
@@ -445,12 +504,14 @@
 			{:else if phase === 'countdown'}
 				<div class="dial">
 					<LevelRing level={ringLevel} live={micReady} />
-					<p class="count" class:still={motion.reduced} aria-live="assertive">
+					<p class="count" class:still={motion.reduced}>
 						{#key Math.ceil(flow.count)}<span class="num">{Math.ceil(flow.count)}</span>{/key}
 					</p>
 				</div>
 				<div class="actions">
-					<Button variant="quiet" onclick={() => dispatch({ type: 'REDO' })}>Cancel</Button>
+					<Button variant="quiet" data-focus="primary" onclick={() => dispatch({ type: 'REDO' })}
+						>Cancel</Button
+					>
 				</div>
 			{:else if phase === 'ready' || phase === 'recording'}
 				<TimerArc
@@ -470,7 +531,11 @@
 						{@render discardConfirm()}
 					{:else}
 						<div class="actions">
-							<Button variant="primary" onclick={() => dispatch({ type: 'STOP' })}>Stop</Button>
+							<Button
+								variant="primary"
+								data-focus="primary"
+								onclick={() => dispatch({ type: 'STOP' })}>Stop</Button
+							>
 							{@render redo()}
 						</div>
 						<p class="hint"><kbd>Space</kbd> to stop</p>
@@ -480,8 +545,9 @@
 						<Button
 							variant="primary"
 							recording
+							data-focus="primary"
 							onclick={() => dispatch({ type: 'SPEAK' })}
-							disabled={!canStart}>Start recording</Button
+							disabled={!canStart}>Start speaking</Button
 						>
 						{#if limits.prep_seconds > 0}
 							<Button
@@ -491,7 +557,7 @@
 							>
 						{/if}
 					</div>
-					{#if canStart}<p class="hint"><kbd>Space</kbd> to start</p>{/if}
+					{#if canStart}<p class="hint"><kbd>Space</kbd> to start speaking</p>{/if}
 				{/if}
 			{:else}
 				<!-- review, short, uploading, upload_failed: the take is done -->
@@ -500,34 +566,53 @@
 					<audio controls src={audioUrl} aria-label="Your recording"></audio>
 				{/if}
 
+				<!-- The notes stay put while the confirm stands in for the actions. -->
+				{#if phase === 'short'}
+					<p class="note" id="short-why">
+						This take is {mmss(flow.elapsed)}, under the {mmss(limits.short_warning_seconds)} the analysis
+						needs for useful feedback.
+					</p>
+				{:else if phase === 'uploading'}
+					<!-- Not a live region itself: #phase-status announces the upload. -->
+					<p class="uploading text-ink-2" tabindex="-1" data-focus="primary">Uploading…</p>
+				{:else if phase === 'upload_failed'}
+					<!-- #phase-status says "Upload failed"; Try again carries this as its description. -->
+					<p class="note" id="upload-why">
+						Could not upload the recording: {flow.error === NETWORK_ERROR
+							? 'the server could not be reached'
+							: flow.error}. The take is kept.
+					</p>
+				{/if}
+
 				{#if confirm !== null}
 					{@render discardConfirm()}
 				{:else if phase === 'short'}
-					<p class="note">
-						This take is {mmss(flow.elapsed)}, under {mmss(limits.short_warning_seconds)}.
-					</p>
 					<div class="actions">
-						<Button variant="primary" onclick={() => dispatch({ type: 'SUBMIT_ANYWAY' })}
-							>Submit anyway</Button
+						<Button
+							variant="primary"
+							data-focus="primary"
+							aria-describedby="short-why"
+							onclick={() => dispatch({ type: 'SUBMIT_ANYWAY' })}>Submit anyway</Button
 						>
 						{@render redo()}
 					</div>
 				{:else if phase === 'review'}
 					<div class="actions">
-						<Button variant="primary" onclick={() => dispatch({ type: 'SUBMIT' })}>Submit</Button>
+						<Button
+							variant="primary"
+							data-focus="primary"
+							onclick={() => dispatch({ type: 'SUBMIT' })}>Submit</Button
+						>
 						{@render redo()}
 					</div>
 					<p class="hint"><kbd>Enter</kbd> to submit</p>
-				{:else if phase === 'uploading'}
-					<p class="text-ink-2" role="status">Uploading…</p>
 				{:else if phase === 'upload_failed'}
-					<p class="note" role="alert">
-						Could not upload the recording: {flow.error === NETWORK_ERROR
-							? 'the server could not be reached'
-							: flow.error}. The take is kept.
-					</p>
 					<div class="actions">
-						<Button variant="primary" onclick={() => dispatch({ type: 'SUBMIT' })}>Try again</Button
+						<Button
+							variant="primary"
+							data-focus="primary"
+							aria-describedby="upload-why"
+							onclick={() => dispatch({ type: 'SUBMIT' })}>Try again</Button
 						>
 						<Button variant="quiet" data-focus="redo" onclick={() => dispatch({ type: 'REDO' })}
 							>Redo</Button
@@ -675,6 +760,10 @@
 		height: 0.6rem;
 		border-radius: 50%;
 		background: currentColor;
+	}
+	/* Focused only so focus has somewhere to be while the take uploads. */
+	.uploading:focus {
+		outline: none;
 	}
 	.took {
 		margin: 0;

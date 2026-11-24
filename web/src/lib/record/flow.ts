@@ -53,7 +53,8 @@ export type FlowEvent =
 	/** The input ended during a take; `captured` says whether any audio came through. */
 	| { type: 'MIC_LOST'; captured: boolean };
 
-const COUNTDOWN = 3;
+/** Seconds of 3-2-1 before a take. */
+export const COUNTDOWN = 3;
 
 export function initial(limits: Limits, withPrep: boolean): FlowState {
 	return {

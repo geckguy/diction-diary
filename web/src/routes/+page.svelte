@@ -120,7 +120,7 @@
 			: t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 	}
 
-	/** Space presses Speak now, unless focus is somewhere that uses Space itself. */
+	/** Space presses Start speaking, unless focus is somewhere that uses Space itself. */
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key !== ' ' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
 		if (ownsKey(e.target, e.key) || !canStart) return;
@@ -209,11 +209,13 @@
 
 				<div class="actions">
 					{#if prepSeconds !== null && prepSeconds > 0}
-						<Button href="/record?prep=1" disabled={!canStart}>Prep ({mmss(prepSeconds)})</Button>
+						<Button href="/record?prep=1" disabled={!canStart}
+							>Prep first ({mmss(prepSeconds)})</Button
+						>
 					{/if}
-					<Button variant="primary" href="/record" disabled={!canStart}>Speak now</Button>
+					<Button variant="primary" href="/record" disabled={!canStart}>Start speaking</Button>
 					<Button variant="quiet" onclick={skip} disabled={skipping}>Skip this topic</Button>
-					{#if canStart}<span class="hint"><kbd>Space</kbd> to speak now</span>{/if}
+					{#if canStart}<span class="hint"><kbd>Space</kbd> to start speaking</span>{/if}
 				</div>
 				{#if skipError !== null}
 					<p class="mt-4 border-l-2 border-accent pl-4">Could not skip the topic: {skipError}</p>

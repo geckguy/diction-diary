@@ -145,18 +145,20 @@ function unload(): boolean {
 	window.dispatchEvent(e);
 	return e.defaultPrevented;
 }
+/** The page's one polite live region. */
+const announced = () => document.getElementById('phase-status');
 const confirmBox = () => screen.queryByRole('group', { name: 'Discard this take?' });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const urls = () => fetch.mock.calls.map((c) => c[0] as string);
 
 async function startRecordingRaw() {
-	await fireEvent.click(await screen.findByRole('button', { name: 'Start recording' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Start speaking' }));
 	await vi.advanceTimersByTimeAsync(3100);
 }
 
 async function startRecording() {
 	await startRecordingRaw();
-	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 }
 
 /** Records `seconds` and stops; resolves once the take is ready. */
@@ -245,10 +247,10 @@ test('blocked mic says so and cannot start', async () => {
 			'Microphone access is blocked for this page. Allow it in the browser’s site settings, then reload.'
 		)
 	).toBeInTheDocument();
-	expect(button('Start recording')).toBeDisabled();
+	expect(button('Start speaking')).toBeDisabled();
 	await key(' ');
 	await vi.advanceTimersByTimeAsync(4000);
-	expect(screen.queryByText('Recording')).toBeNull();
+	expect(screen.queryByText('Recording', { selector: '.live' })).toBeNull();
 });
 
 test('a missing microphone says so in plain words', async () => {
@@ -257,20 +259,20 @@ test('a missing microphone says so in plain words', async () => {
 	});
 	render(Page);
 	expect(await screen.findByText('No microphone was found.')).toBeInTheDocument();
-	expect(button('Start recording')).toBeDisabled();
+	expect(button('Start speaking')).toBeDisabled();
 });
 
 test('no MediaRecorder says the browser cannot record', async () => {
 	vi.stubGlobal('MediaRecorder', undefined);
 	render(Page);
 	expect(await screen.findByText('This browser can’t record audio here.')).toBeInTheDocument();
-	expect(button('Start recording')).toBeDisabled();
+	expect(button('Start speaking')).toBeDisabled();
 	expect(getUserMedia).not.toHaveBeenCalled();
 });
 
 test('silence for 3 seconds is shown before recording starts', async () => {
 	render(Page);
-	await screen.findByRole('button', { name: 'Start recording' });
+	await screen.findByRole('button', { name: 'Start speaking' });
 	expect(screen.getByRole('meter', { name: 'Microphone level' })).toBeInTheDocument();
 	FakeAudioContext.level = 0;
 	await vi.advanceTimersByTimeAsync(2000);
@@ -293,7 +295,7 @@ test('the timer comes from settings and recording stops itself at max', async ()
 	expect(screen.getAllByText('1:30').length).toBeGreaterThan(0); // the target mark
 	await vi.advanceTimersByTimeAsync(151_000);
 	await vi.advanceTimersByTimeAsync(0);
-	expect(screen.queryByText('Recording')).toBeNull();
+	expect(screen.queryByText('Recording', { selector: '.live' })).toBeNull();
 	expect(button('Submit')).toBeInTheDocument();
 	expect(FakeMediaRecorder.instances[0].state).toBe('inactive');
 });
@@ -301,7 +303,9 @@ test('the timer comes from settings and recording stops itself at max', async ()
 test('a short take offers Submit anyway and Redo', async () => {
 	render(Page);
 	await take(8);
-	expect(screen.getByText(/under 0:20/)).toBeInTheDocument();
+	expect(
+		screen.getByText('This take is 0:08, under the 0:20 the analysis needs for useful feedback.')
+	).toBeInTheDocument();
 	expect(button('Submit anyway')).toBeInTheDocument();
 	expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
 	await key('Enter'); // Enter is for the review only
@@ -320,7 +324,7 @@ test('R while recording asks first; R again drops the take and reopens the mic',
 	expect(confirmBox()).toBeInTheDocument();
 	expect(button('Discard')).toHaveFocus();
 	// The take carries on underneath the question.
-	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
 	expect(streams[0].tracks[0].stopped).toBe(false);
 	await key(' '); // Space waits for the answer
@@ -330,8 +334,8 @@ test('R while recording asks first; R again drops the take and reopens the mic',
 	await key('r');
 	await vi.advanceTimersByTimeAsync(0);
 	expect(confirmBox()).toBeNull();
-	expect(screen.queryByText('Recording')).toBeNull();
-	expect(await screen.findByRole('button', { name: 'Start recording' })).toBeEnabled();
+	expect(screen.queryByText('Recording', { selector: '.live' })).toBeNull();
+	expect(await screen.findByRole('button', { name: 'Start speaking' })).toBeEnabled();
 	expect(streams[0].tracks[0].stopped).toBe(true);
 	expect(FakeAudioContext.instances[0].state).toBe('closed');
 	expect(streams).toHaveLength(2);
@@ -341,7 +345,7 @@ test('R while recording asks first; R again drops the take and reopens the mic',
 	await fireEvent.keyDown(document.body, { key: 'r', ctrlKey: true });
 	await fireEvent.keyDown(document.body, { key: 'r', metaKey: true });
 	expect(confirmBox()).toBeNull();
-	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 });
 
 test('Esc or Keep it cancels the confirm: the recording carries on and focus returns to Redo', async () => {
@@ -378,10 +382,10 @@ test('the Redo buttons are named Redo, with R as their shortcut', async () => {
 
 test('Space starts and stops; R from review asks, and Discard drops the take', async () => {
 	render(Page);
-	await screen.findByRole('button', { name: 'Start recording' });
+	await screen.findByRole('button', { name: 'Start speaking' });
 	await key(' ');
 	await vi.advanceTimersByTimeAsync(3100);
-	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 	await vi.advanceTimersByTimeAsync(30_000);
 	await key(' ');
 	await vi.advanceTimersByTimeAsync(0);
@@ -422,17 +426,17 @@ test('the short take and a failed upload ask before Redo discards', async () => 
 
 test('the countdown cancels at once: there is nothing to lose yet', async () => {
 	render(Page);
-	await fireEvent.click(await screen.findByRole('button', { name: 'Start recording' }));
+	await fireEvent.click(await screen.findByRole('button', { name: 'Start speaking' }));
 	await fireEvent.click(button('Cancel'));
 	expect(confirmBox()).toBeNull();
-	expect(button('Start recording')).toBeInTheDocument();
+	expect(button('Start speaking')).toBeInTheDocument();
 });
 
 // Leaving with an unsent take
 
 test('leaving with an unsent take asks first; Discard then leaves', async () => {
 	render(Page);
-	await screen.findByRole('button', { name: 'Start recording' });
+	await screen.findByRole('button', { name: 'Start speaking' });
 	expect(await navigate('/')).toBe(false); // no take yet
 	expect(unload()).toBe(false);
 
@@ -493,13 +497,109 @@ test('a recorder that throws on start goes back to ready and says so', async () 
 	FakeMediaRecorder.startThrows = true;
 	render(Page);
 	await startRecordingRaw();
-	expect(screen.queryByText('Recording')).toBeNull();
+	expect(screen.queryByText('Recording', { selector: '.live' })).toBeNull();
 	expect(screen.getByText('The recording could not start.')).toBeInTheDocument();
-	expect(button('Start recording')).toBeInTheDocument();
+	expect(button('Start speaking')).toBeInTheDocument();
 	expect(unload()).toBe(false);
 	FakeMediaRecorder.startThrows = false;
 	await vi.advanceTimersByTimeAsync(0);
 	await startRecording();
+});
+
+// Focus and announcements (WCAG 2.4.3, 4.1.3)
+
+test('each phase change moves focus to its primary control and is announced once', async () => {
+	uploadReplies.push(() => json({ error: 'internal' }, 500));
+	let release!: () => void;
+	render(Page);
+	const start = await screen.findByRole('button', { name: 'Start speaking' });
+	const status = announced();
+	expect(status).toHaveAttribute('role', 'status');
+	expect(status).toHaveTextContent('');
+	expect(start).not.toHaveFocus(); // the first load leaves focus alone
+
+	await fireEvent.click(start);
+	expect(button('Cancel')).toHaveFocus();
+	expect(status).toHaveTextContent('Recording starts in 3 seconds');
+	// The count itself is not live: the countdown is announced once, at the start.
+	expect(document.querySelector('[aria-live="assertive"]')).toBeNull();
+	await vi.advanceTimersByTimeAsync(1500);
+	expect(status).toHaveTextContent('Recording starts in 3 seconds');
+
+	await vi.advanceTimersByTimeAsync(1600);
+	expect(button('Stop')).toHaveFocus();
+	expect(status).toHaveTextContent(/^Recording$/);
+	await vi.advanceTimersByTimeAsync(5000);
+	await fireEvent.click(button('Stop'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(button('Submit anyway')).toHaveFocus();
+	expect(status).toHaveTextContent('Too short');
+	expect(button('Submit anyway')).toHaveAccessibleDescription(
+		'This take is 0:05, under the 0:20 the analysis needs for useful feedback.'
+	);
+
+	await fireEvent.click(button('Submit anyway'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(button('Try again')).toHaveFocus();
+	expect(status).toHaveTextContent('Upload failed');
+	expect(button('Try again')).toHaveAccessibleDescription(
+		'Could not upload the recording: internal. The take is kept.'
+	);
+
+	const held = new Promise<void>((r) => (release = r));
+	fetch.mockImplementationOnce(async () => {
+		await held;
+		return json({ id: 42 }, 201);
+	});
+	await fireEvent.click(button('Try again'));
+	expect(screen.getByText('Uploading…')).toHaveFocus();
+	expect(status).toHaveTextContent('Uploading');
+	release();
+	await vi.advanceTimersByTimeAsync(0);
+});
+
+test('review is announced with its length and focuses Submit; a discard focuses Start speaking', async () => {
+	render(Page);
+	await take(102);
+	expect(button('Submit')).toHaveFocus();
+	expect(announced()).toHaveTextContent('Recording stopped, 1:42');
+	await key('r');
+	await key('r');
+	await vi.advanceTimersByTimeAsync(0);
+	expect(button('Start speaking')).toHaveFocus();
+});
+
+test('prep focuses the notes, from Prep first and from a ?prep=1 load', async () => {
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Prep first (1:00)' }));
+	expect(screen.getByRole('textbox', { name: /Notes/ })).toHaveFocus();
+});
+
+test('a ?prep=1 load starts with the notes focused', async () => {
+	page.url = new URL('http://127.0.0.1/record?prep=1');
+	render(Page);
+	expect(await screen.findByRole('textbox', { name: /Notes/ })).toHaveFocus();
+});
+
+test('the start hint names the action', async () => {
+	render(Page);
+	await screen.findByRole('button', { name: 'Start speaking' });
+	expect(
+		screen.getByText((_, el) => el?.textContent === 'Space to start speaking' && el.tagName === 'P')
+	).toBeInTheDocument();
+});
+
+test('the silence notice shows only while the mic is live, never after Stop', async () => {
+	render(Page);
+	await startRecording();
+	FakeAudioContext.level = 0;
+	await vi.advanceTimersByTimeAsync(25_000);
+	expect(screen.getByText('No sound from the microphone for 3 seconds')).toBeInTheDocument();
+	await fireEvent.click(button('Stop'));
+	await vi.advanceTimersByTimeAsync(0);
+	await vi.advanceTimersByTimeAsync(3500);
+	expect(button('Submit')).toBeInTheDocument();
+	expect(screen.queryByText('No sound from the microphone for 3 seconds')).toBeNull();
 });
 
 // Prep
@@ -516,7 +616,7 @@ test('prep: typing in the scratchpad never triggers keys, and it is cleared at t
 	await fireEvent.click(button('Start speaking'));
 	expect(screen.queryByRole('textbox')).toBeNull();
 	await vi.advanceTimersByTimeAsync(3100);
-	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 	// Nothing was ever sent from the pad.
 	expect(fetch.mock.calls.every((c) => !String(c[1]?.body ?? '').includes('claim'))).toBe(true);
 });
@@ -528,7 +628,7 @@ test('prep runs out into the countdown by itself', async () => {
 	await vi.advanceTimersByTimeAsync(60_100);
 	expect(screen.queryByRole('textbox')).toBeNull();
 	await vi.advanceTimersByTimeAsync(3100);
-	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 });
 
 // Lifecycle and errors
@@ -547,10 +647,10 @@ test('settings failure shows the error and Try again, with no recording', async 
 	expect(
 		await screen.findByText(/Could not load the recording settings: internal/)
 	).toBeInTheDocument();
-	expect(screen.queryByRole('button', { name: 'Start recording' })).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Start speaking' })).toBeNull();
 	settingsFail = false;
 	await fireEvent.click(button('Try again'));
-	expect(await screen.findByRole('button', { name: 'Start recording' })).toBeInTheDocument();
+	expect(await screen.findByRole('button', { name: 'Start speaking' })).toBeInTheDocument();
 });
 
 test('a missing parent session says which load failed', async () => {
@@ -569,20 +669,20 @@ test('recording waits for health: Start and Space do nothing until the model is 
 	expect(await screen.findByText('downloading 42%')).toBeInTheDocument();
 	expect(screen.getByRole('region', { name: 'Health' })).toBeInTheDocument();
 	expect(screen.getByText('Recording is off until these checks pass.')).toBeInTheDocument();
-	expect(button('Start recording')).toBeDisabled();
+	expect(button('Start speaking')).toBeDisabled();
 	expect(button('Prep first (1:00)')).toBeDisabled();
 	await key(' ');
 	await vi.advanceTimersByTimeAsync(4000);
-	expect(screen.queryByText('Recording')).toBeNull();
+	expect(screen.queryByText('Recording', { selector: '.live' })).toBeNull();
 	expect(FakeMediaRecorder.instances).toHaveLength(0);
 
 	health = allGood;
 	await vi.advanceTimersByTimeAsync(3000);
 	expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
-	expect(button('Start recording')).toBeEnabled();
+	expect(button('Start speaking')).toBeEnabled();
 	await key(' ');
 	await vi.advanceTimersByTimeAsync(3100);
-	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 });
 
 test('a health change never interrupts a take', async () => {
@@ -591,7 +691,7 @@ test('a health change never interrupts a take', async () => {
 	health = downloading;
 	await fireEvent.click(document.body); // nothing re-checks health from here but the poll
 	await vi.advanceTimersByTimeAsync(30_000);
-	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(screen.getByText('Recording', { selector: '.live' })).toBeInTheDocument();
 	expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
 	await fireEvent.click(button('Stop'));
 	await vi.advanceTimersByTimeAsync(0);
@@ -605,8 +705,8 @@ test('prep that runs out while recording is off goes back to ready', async () =>
 	await screen.findByRole('textbox', { name: /Notes/ });
 	expect(button('Start speaking')).toBeDisabled();
 	await vi.advanceTimersByTimeAsync(64_000);
-	expect(screen.queryByText('Recording')).toBeNull();
-	expect(button('Start recording')).toBeDisabled();
+	expect(screen.queryByText('Recording', { selector: '.live' })).toBeNull();
+	expect(button('Start speaking')).toBeDisabled();
 });
 
 // The microphone going away mid-take
@@ -618,7 +718,7 @@ test('a mic lost mid-take keeps what was captured and goes to review', async () 
 	streams[0].tracks[0].end();
 	await vi.advanceTimersByTimeAsync(0);
 	expect(screen.getByText('The microphone stopped during the recording.')).toBeInTheDocument();
-	expect(screen.queryByText('Recording')).toBeNull();
+	expect(screen.queryByText('Recording', { selector: '.live' })).toBeNull();
 	expect(document.querySelector('audio')).toHaveAttribute('src', 'blob:take');
 	await fireEvent.click(button('Submit'));
 	await vi.advanceTimersByTimeAsync(0);
@@ -633,7 +733,9 @@ test('a mic lost under the short-take limit offers Submit anyway', async () => {
 	streams[0].tracks[0].end();
 	await vi.advanceTimersByTimeAsync(0);
 	expect(screen.getByText('The microphone stopped during the recording.')).toBeInTheDocument();
-	expect(screen.getByText(/under 0:20/)).toBeInTheDocument();
+	expect(
+		screen.getByText('This take is 0:08, under the 0:20 the analysis needs for useful feedback.')
+	).toBeInTheDocument();
 	expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
 	await fireEvent.click(button('Submit anyway'));
 	await vi.advanceTimersByTimeAsync(0);
@@ -649,22 +751,22 @@ test('a mic lost before anything came through goes back to ready, and the mic ca
 	FakeMediaRecorder.instances[0].fail();
 	await vi.advanceTimersByTimeAsync(0);
 	expect(screen.getByText('The microphone stopped during the recording.')).toBeInTheDocument();
-	expect(button('Start recording')).toBeDisabled();
+	expect(button('Start speaking')).toBeDisabled();
 	expect(document.querySelector('audio')).toBeNull();
 	await fireEvent.click(button('Try the microphone again'));
 	await vi.advanceTimersByTimeAsync(0);
-	expect(button('Start recording')).toBeEnabled();
+	expect(button('Start speaking')).toBeEnabled();
 	expect(screen.queryByText('The microphone stopped during the recording.')).toBeNull();
 	expect(streams).toHaveLength(2);
 });
 
 test('a mic lost while waiting to start says so', async () => {
 	render(Page);
-	await screen.findByRole('button', { name: 'Start recording' });
+	await screen.findByRole('button', { name: 'Start speaking' });
 	streams[0].tracks[0].end();
 	await vi.advanceTimersByTimeAsync(0);
 	expect(screen.getByText('The microphone stopped.')).toBeInTheDocument();
-	expect(button('Start recording')).toBeDisabled();
+	expect(button('Start speaking')).toBeDisabled();
 });
 
 // Autoplay: a context that starts suspended
@@ -673,7 +775,7 @@ test('a suspended audio context resumes on the first click, and the ring goes li
 	FakeAudioContext.startState = 'suspended';
 	FakeAudioContext.gesture = false;
 	render(Page);
-	await screen.findByRole('button', { name: 'Start recording' });
+	await screen.findByRole('button', { name: 'Start speaking' });
 	await vi.advanceTimersByTimeAsync(200);
 	const ring = screen.getByRole('meter', { name: 'Microphone level' });
 	expect(ring).toHaveAttribute('aria-valuenow', '0');
@@ -693,7 +795,7 @@ test('a key press resumes a suspended context too', async () => {
 	FakeAudioContext.startState = 'suspended';
 	FakeAudioContext.gesture = false;
 	render(Page);
-	await screen.findByRole('button', { name: 'Start recording' });
+	await screen.findByRole('button', { name: 'Start speaking' });
 	FakeAudioContext.gesture = true;
 	await key('Shift');
 	expect(FakeAudioContext.instances[0].state).toBe('running');

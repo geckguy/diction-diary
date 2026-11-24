@@ -1,6 +1,6 @@
 <script lang="ts">
-	// primary is the ember button and is kept for recording actions (Speak now,
-	// Stop, Submit). secondary is the everyday button; quiet reads as a link.
+	// primary is the ember button and is kept for recording actions (Start
+	// speaking, Stop, Submit). secondary is the everyday button; quiet reads as a link.
 	// With an href it is a link styled as a button, and gets every attribute but
 	// `type` and `disabled`; a disabled one stays a real, disabled button, since a
 	// link cannot be disabled.

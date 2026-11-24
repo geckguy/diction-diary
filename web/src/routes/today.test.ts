@@ -151,7 +151,7 @@ function stub(over: Partial<Server> = {}) {
 }
 
 const urls = () => fetch.mock.calls.map((c) => c[0] as string);
-const speakNow = () => screen.getByRole('link', { name: 'Speak now' });
+const startSpeaking = () => screen.getByRole('link', { name: 'Start speaking' });
 /** An element whose own text, across child nodes, is exactly `text`. */
 const byText = (text: string) =>
 	screen.getByText(
@@ -211,9 +211,9 @@ test('buttons disabled until canRecord', async () => {
 	render(Page);
 	await screen.findByRole('heading', { level: 1, name: known.prompt });
 	expect(await screen.findByText('downloading 42%')).toBeInTheDocument();
-	expect(screen.getByRole('button', { name: 'Speak now' })).toBeDisabled();
-	expect(screen.getByRole('button', { name: 'Prep (1:00)' })).toBeDisabled();
-	expect(screen.queryByRole('link', { name: 'Speak now' })).toBeNull();
+	expect(screen.getByRole('button', { name: 'Start speaking' })).toBeDisabled();
+	expect(screen.getByRole('button', { name: 'Prep first (1:00)' })).toBeDisabled();
+	expect(screen.queryByRole('link', { name: 'Start speaking' })).toBeNull();
 	// The panel sits above the topic.
 	const panel = screen.getByRole('region', { name: 'Health' });
 	const topic = screen.getByRole('heading', { level: 1 });
@@ -226,8 +226,8 @@ test('buttons disabled until canRecord', async () => {
 
 	server.health = allGood;
 	await vi.advanceTimersByTimeAsync(3000);
-	expect(speakNow()).toHaveAttribute('href', '/record');
-	expect(screen.getByRole('link', { name: 'Prep (1:00)' })).toHaveAttribute(
+	expect(startSpeaking()).toHaveAttribute('href', '/record');
+	expect(screen.getByRole('link', { name: 'Prep first (1:00)' })).toHaveAttribute(
 		'href',
 		'/record?prep=1'
 	);
@@ -237,7 +237,7 @@ test('buttons disabled until canRecord', async () => {
 test('Prep hidden when prep_seconds is 0', async () => {
 	stub({ prep: 0 });
 	render(Page);
-	expect(await screen.findByRole('link', { name: 'Speak now' })).toBeInTheDocument();
+	expect(await screen.findByRole('link', { name: 'Start speaking' })).toBeInTheDocument();
 	expect(screen.queryByRole('link', { name: /Prep/ })).toBeNull();
 	expect(screen.queryByRole('button', { name: /Prep/ })).toBeNull();
 });
@@ -258,7 +258,7 @@ test('Skip swaps topic', async () => {
 test('Space starts only when focus is not in a field', async () => {
 	stub();
 	render(Page);
-	await screen.findByRole('link', { name: 'Speak now' });
+	await screen.findByRole('link', { name: 'Start speaking' });
 
 	for (const tag of ['input', 'textarea', 'select']) {
 		const field = document.createElement(tag);
@@ -329,7 +329,10 @@ test('a one-day streak reads in the singular', async () => {
 test('a failing claude login warns but still lets you record', async () => {
 	stub({ health: [ffmpeg, installed, loginFailing, modelReady, dataDir] });
 	render(Page);
-	expect(await screen.findByRole('link', { name: 'Speak now' })).toHaveAttribute('href', '/record');
+	expect(await screen.findByRole('link', { name: 'Start speaking' })).toHaveAttribute(
+		'href',
+		'/record'
+	);
 	const note = screen.getByText(
 		(_, el) =>
 			el?.tagName === 'P' &&
@@ -342,7 +345,7 @@ test('a failing claude login warns but still lets you record', async () => {
 test('when every check passes there is no health panel and no coach note', async () => {
 	stub();
 	render(Page);
-	expect(await screen.findByRole('link', { name: 'Speak now' })).toBeInTheDocument();
+	expect(await screen.findByRole('link', { name: 'Start speaking' })).toBeInTheDocument();
 	expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
 	expect(screen.queryByText(/Reviews will wait/)).toBeNull();
 });
