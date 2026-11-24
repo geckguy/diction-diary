@@ -5,9 +5,10 @@
 	// only ever dropped through the inline "Discard this take?" confirm.
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ApiError, getSession, getSettings, getToday, uploadSession } from '#lib/api.ts';
+	import { getSession, getSettings, getToday, uploadSession } from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
-	import { createHealth, NETWORK_ERROR } from '#lib/health.svelte.ts';
+	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { createHealth } from '#lib/health.svelte.ts';
 	import {
 		COUNTDOWN,
 		hasTake,
@@ -67,12 +68,6 @@
 	/** Bumped when a take is thrown away, so a stop or upload that settles late is ignored. */
 	let takeNo = 0;
 	let gone = false;
-
-	function message(e: unknown): string {
-		if (e instanceof ApiError) return e.code;
-		if (e instanceof TypeError) return NETWORK_ERROR;
-		return e instanceof Error ? e.message : String(e);
-	}
 
 	async function load() {
 		loadError = null;

@@ -7,9 +7,11 @@
 // log in after a failure; the backend caches the probe (at most one per 60 s).
 import { untrack } from 'svelte';
 import { ApiError, getHealth, keepLoginCheck, loadModel, type HealthReport } from '#lib/api.ts';
+import { message, NETWORK_ERROR } from '#lib/errors.ts';
 
-/** `error` when the request never got an answer. */
-export const NETWORK_ERROR = 'Could not reach the server';
+// `error` is NETWORK_ERROR when the request never got an answer; re-exported for
+// the screens that already import it from here.
+export { NETWORK_ERROR };
 
 /** ModelStatus.state on the backend, as the `transcriber_model` check's detail encodes it. */
 export const MODEL_STATES = [
@@ -27,12 +29,6 @@ const RECORD_NEEDS = ['ffmpeg', 'data_dir', 'transcriber_model'];
 const COACH_NEEDS = ['claude_installed', 'claude_login'];
 
 const POLL_MS = 3000;
-
-function message(e: unknown): string {
-	if (e instanceof ApiError) return e.code;
-	if (e instanceof TypeError) return NETWORK_ERROR; // fetch rejects with a TypeError
-	return e instanceof Error ? e.message : String(e);
-}
 
 function loginPending(r: HealthReport | null): boolean {
 	return r === null || r.checks.some((c) => c.name === 'claude_login' && !c.ok);

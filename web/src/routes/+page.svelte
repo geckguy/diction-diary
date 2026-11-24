@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import {
-		ApiError,
 		getSettings,
 		getToday,
 		listSessions,
@@ -12,7 +11,8 @@
 	} from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
 	import { ownsKey } from '#lib/keys.ts';
-	import { createHealth, NETWORK_ERROR } from '#lib/health.svelte.ts';
+	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { createHealth } from '#lib/health.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
@@ -30,12 +30,6 @@
 	let prepSeconds = $state<number | null>(null);
 	let skipping = $state(false);
 	let skipError = $state<string | null>(null);
-
-	function message(e: unknown): string {
-		if (e instanceof ApiError) return e.code;
-		if (e instanceof TypeError) return NETWORK_ERROR;
-		return e instanceof Error ? e.message : String(e);
-	}
 
 	// Loading and skipping both replace `today`; only the newest answer lands.
 	const gens = generations();

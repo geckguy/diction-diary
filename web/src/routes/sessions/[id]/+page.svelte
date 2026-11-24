@@ -12,7 +12,7 @@
 		type SessionDetail,
 		type SessionStatus
 	} from '#lib/api.ts';
-	import { NETWORK_ERROR } from '#lib/health.svelte.ts';
+	import { message, NETWORK_ERROR } from '#lib/errors.ts';
 	import { segments } from '#lib/feedback/marks.ts';
 	import { coachNotes } from '#lib/feedback/notes.ts';
 	import { POLL_MS, pollDelay } from '#lib/feedback/poll.ts';
@@ -53,12 +53,6 @@
 	let objectUrl: string | null = null;
 	/** Polls that have failed in a row; the wait grows after five (pollDelay). */
 	let failures = 0;
-
-	function message(e: unknown): string {
-		if (e instanceof ApiError) return e.code;
-		if (e instanceof TypeError) return NETWORK_ERROR;
-		return e instanceof Error ? e.message : String(e);
-	}
 
 	function schedule(g: number, id: string, ms: number) {
 		clearTimeout(timer);
