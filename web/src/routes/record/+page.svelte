@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { getSession, getSettings, getToday, uploadSession } from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
-	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { message, NETWORK_ERROR, uploadFailure } from '#lib/errors.ts';
 	import { createHealth } from '#lib/health.svelte.ts';
 	import {
 		COUNTDOWN,
@@ -198,8 +198,10 @@
 		else location.href = url.href;
 	}
 
-	// Leaving with an unsent take asks first, in the page. A tab close or reload
-	// can only get the browser's own prompt (onbeforeunload below).
+	// Leaving with an unsent take asks first, in the page, and so does leaving while
+	// it uploads: if that upload then fails, nothing is left to send again. A tab
+	// close or reload can only get the browser's own prompt (onbeforeunload below).
+	// Once the server has the take (phase 'sent'), nothing is held.
 	beforeNavigate((nav) => {
 		if (nav.type === 'leave' || flow === null || !hasTake(flow.phase)) return;
 		// With no target there is nowhere to go after Discard: the tab-close prompt covers it.
@@ -258,7 +260,8 @@
 			goto(`/sessions/${id}`);
 		} catch (err) {
 			if (n !== takeNo || gone) return;
-			dispatch({ type: 'UPLOAD_FAIL', error: message(err) });
+			const { text, permanent } = uploadFailure(err);
+			dispatch({ type: 'UPLOAD_FAIL', error: text, permanent });
 		}
 	}
 
@@ -320,6 +323,7 @@
 			case 'short':
 				return 'Too short';
 			case 'uploading':
+			case 'sent':
 				return 'Uploading';
 			case 'upload_failed':
 				return 'Upload failed';
@@ -346,9 +350,9 @@
 			// kind, or the phase changes under it and its buttons are new.
 			if (was.confirm !== now.confirm || was.phase !== now.phase) target = '[data-focus="keep"]';
 		} else if (was.confirm !== null && was.phase === now.phase) {
-			target = was.confirm === 'leave' ? '.back a' : '[data-focus="redo"]';
+			target = was.confirm === 'leave' ? '.back a' : '[data-focus~="redo"]';
 		} else if (was.phase !== now.phase && (was.phase !== null || now.phase === 'prep')) {
-			target = '[data-focus="primary"]';
+			target = '[data-focus~="primary"]';
 		}
 		if (target !== null) {
 			wanted = target;
@@ -405,16 +409,31 @@
 {/snippet}
 
 {#snippet discardConfirm()}
-	<div class="confirm" role="group" aria-labelledby="discard-q">
-		<p id="discard-q" class="confirm-q">Discard this take?</p>
-		<div class="actions">
-			<Button variant="primary" onclick={() => dispatch({ type: 'DISCARD' })}>Discard</Button>
-			<Button variant="quiet" data-focus="keep" onclick={() => dispatch({ type: 'KEEP' })}
-				>Keep it</Button
-			>
+	{#if phase === 'uploading'}
+		<!-- Leaving drops nothing yet: the upload carries on, unwatched. -->
+		<div class="confirm" role="group" aria-labelledby="discard-q" aria-describedby="discard-why">
+			<p id="discard-q" class="confirm-q">Leave before the upload finishes?</p>
+			<p id="discard-why" class="hint">If it fails after you leave, this take is lost.</p>
+			<div class="actions">
+				<Button variant="primary" onclick={() => dispatch({ type: 'DISCARD' })}>Leave</Button>
+				<Button variant="quiet" data-focus="keep" onclick={() => dispatch({ type: 'KEEP' })}
+					>Stay</Button
+				>
+			</div>
+			<p class="hint"><kbd>R</kbd> to leave, <kbd>Esc</kbd> to stay</p>
 		</div>
-		<p class="hint"><kbd>R</kbd> to discard, <kbd>Esc</kbd> to keep it</p>
-	</div>
+	{:else}
+		<div class="confirm" role="group" aria-labelledby="discard-q">
+			<p id="discard-q" class="confirm-q">Discard this take?</p>
+			<div class="actions">
+				<Button variant="primary" onclick={() => dispatch({ type: 'DISCARD' })}>Discard</Button>
+				<Button variant="quiet" data-focus="keep" onclick={() => dispatch({ type: 'KEEP' })}
+					>Keep it</Button
+				>
+			</div>
+			<p class="hint"><kbd>R</kbd> to discard, <kbd>Esc</kbd> to keep it</p>
+		</div>
+	{/if}
 {/snippet}
 
 <svelte:head>
@@ -559,7 +578,7 @@
 					{#if canStart}<p class="hint"><kbd>Space</kbd> to start speaking</p>{/if}
 				{/if}
 			{:else}
-				<!-- review, short, uploading, upload_failed: the take is done -->
+				<!-- review, short, uploading, upload_failed, sent: the take is done -->
 				<p class="took"><span class="num">{mmss(flow.elapsed)}</span> recorded</p>
 				{#if audioUrl !== null}
 					<audio controls src={audioUrl} aria-label="Your recording"></audio>
@@ -571,16 +590,12 @@
 						This take is {mmss(flow.elapsed)}, under the {mmss(limits.short_warning_seconds)} the analysis
 						needs for useful feedback.
 					</p>
-				{:else if phase === 'uploading'}
+				{:else if phase === 'uploading' || phase === 'sent'}
 					<!-- Not a live region itself: #phase-status announces the upload. -->
 					<p class="uploading text-ink-2" tabindex="-1" data-focus="primary">Uploading…</p>
 				{:else if phase === 'upload_failed'}
-					<!-- #phase-status says "Upload failed"; Try again carries this as its description. -->
-					<p class="note" id="upload-why">
-						Could not upload the recording: {flow.error === NETWORK_ERROR
-							? 'the server could not be reached'
-							: flow.error}. The take is kept.
-					</p>
+					<!-- #phase-status says "Upload failed"; the primary action carries this as its description. -->
+					<p class="note" id="upload-why">{flow.error}</p>
 				{/if}
 
 				{#if confirm !== null}
@@ -607,15 +622,25 @@
 					<p class="hint"><kbd>Enter</kbd> to submit</p>
 				{:else if phase === 'upload_failed'}
 					<div class="actions">
-						<Button
-							variant="primary"
-							data-focus="primary"
-							aria-describedby="upload-why"
-							onclick={() => dispatch({ type: 'SUBMIT' })}>Try again</Button
-						>
-						<Button variant="quiet" data-focus="redo" onclick={() => dispatch({ type: 'REDO' })}
-							>Redo</Button
-						>
+						{#if flow.permanent}
+							<!-- The server refused these bytes; sending them again cannot pass. -->
+							<Button
+								variant="primary"
+								data-focus="primary redo"
+								aria-describedby="upload-why"
+								onclick={() => dispatch({ type: 'REDO' })}>Redo</Button
+							>
+						{:else}
+							<Button
+								variant="primary"
+								data-focus="primary"
+								aria-describedby="upload-why"
+								onclick={() => dispatch({ type: 'SUBMIT' })}>Try again</Button
+							>
+							<Button variant="quiet" data-focus="redo" onclick={() => dispatch({ type: 'REDO' })}
+								>Redo</Button
+							>
+						{/if}
 					</div>
 				{/if}
 			{/if}

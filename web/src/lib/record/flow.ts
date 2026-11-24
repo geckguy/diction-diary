@@ -1,5 +1,5 @@
 // The record screen's state machine: prep → countdown → recording → review or
-// short → uploading (→ upload_failed). Pure; the page runs the side effects.
+// short → uploading (→ upload_failed, or sent). Pure; the page runs the side effects.
 // Throwing a take away always takes two steps: REDO or LEAVE opens a confirm,
 // and only DISCARD drops the audio.
 import type { Settings } from '#lib/api.ts';
@@ -15,7 +15,16 @@ export type Limits = Pick<
 >;
 
 export type Phase =
-	'ready' | 'prep' | 'countdown' | 'recording' | 'review' | 'short' | 'uploading' | 'upload_failed';
+	| 'ready'
+	| 'prep'
+	| 'countdown'
+	| 'recording'
+	| 'review'
+	| 'short'
+	| 'uploading'
+	| 'upload_failed'
+	/** The server has the take; the page is moving on to its session. */
+	| 'sent';
 
 export type FlowState = {
 	phase: Phase;
@@ -27,6 +36,8 @@ export type FlowState = {
 	elapsed: number;
 	/** Why the last upload failed. */
 	error: string | null;
+	/** True when the last upload failed in a way sending again cannot fix. */
+	permanent: boolean;
 	/**
 	 * Open while "Discard this take?" waits for an answer: 'redo' from Redo or R,
 	 * 'leave' from navigating away. The take carries on underneath, recording included.
@@ -49,7 +60,8 @@ export type FlowEvent =
 	| { type: 'SUBMIT' }
 	| { type: 'SUBMIT_ANYWAY' }
 	| { type: 'UPLOAD_OK' }
-	| { type: 'UPLOAD_FAIL'; error: string }
+	/** `permanent`: the server refused this take (a 4xx), so a resend would fail the same way. */
+	| { type: 'UPLOAD_FAIL'; error: string; permanent?: boolean }
 	/** The input ended during a take; `captured` says whether any audio came through. */
 	| { type: 'MIC_LOST'; captured: boolean };
 
@@ -63,14 +75,22 @@ export function initial(limits: Limits, withPrep: boolean): FlowState {
 		count: COUNTDOWN,
 		elapsed: 0,
 		error: null,
+		permanent: false,
 		confirm: null
 	};
 }
 
-/** True in the phases that hold audio the speaker has not sent. */
+/**
+ * True in the phases that hold audio the server does not have yet. Uploading
+ * counts: if the upload fails after the speaker leaves, the take is lost.
+ */
 export function hasTake(phase: Phase): boolean {
 	return (
-		phase === 'recording' || phase === 'review' || phase === 'short' || phase === 'upload_failed'
+		phase === 'recording' ||
+		phase === 'review' ||
+		phase === 'short' ||
+		phase === 'uploading' ||
+		phase === 'upload_failed'
 	);
 }
 
@@ -112,7 +132,9 @@ export function next(s: FlowState, e: FlowEvent, limits: Limits): FlowState {
 			return s.phase === 'recording' && s.confirm === null ? stopped(s, limits) : s;
 		case 'REDO':
 			if (s.phase === 'countdown') return initial(limits, false);
-			return hasTake(s.phase) && s.confirm === null ? { ...s, confirm: 'redo' } : s;
+			return hasTake(s.phase) && s.phase !== 'uploading' && s.confirm === null
+				? { ...s, confirm: 'redo' }
+				: s;
 		case 'LEAVE':
 			return hasTake(s.phase) && s.confirm !== 'leave' ? { ...s, confirm: 'leave' } : s;
 		case 'DISCARD':
@@ -120,7 +142,8 @@ export function next(s: FlowState, e: FlowEvent, limits: Limits): FlowState {
 		case 'KEEP':
 			return s.confirm !== null ? { ...s, confirm: null } : s;
 		case 'SUBMIT':
-			return (s.phase === 'review' || s.phase === 'upload_failed') && s.confirm === null
+			return (s.phase === 'review' || (s.phase === 'upload_failed' && !s.permanent)) &&
+				s.confirm === null
 				? { ...s, phase: 'uploading', error: null }
 				: s;
 		case 'SUBMIT_ANYWAY':
@@ -128,12 +151,15 @@ export function next(s: FlowState, e: FlowEvent, limits: Limits): FlowState {
 				? { ...s, phase: 'uploading', error: null }
 				: s;
 		case 'UPLOAD_OK':
-			return s; // the page moves on to the session
+			// Nothing is held once the server has it; the page moves on to the session.
+			return s.phase === 'uploading' ? { ...s, phase: 'sent', confirm: null } : s;
 		case 'MIC_LOST':
 			if (s.phase !== 'recording') return s;
 			return e.captured ? stopped(s, limits) : initial(limits, false);
 		case 'UPLOAD_FAIL':
-			return s.phase === 'uploading' ? { ...s, phase: 'upload_failed', error: e.error } : s;
+			return s.phase === 'uploading'
+				? { ...s, phase: 'upload_failed', error: e.error, permanent: e.permanent ?? false }
+				: s;
 	}
 }
 

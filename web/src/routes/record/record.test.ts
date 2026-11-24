@@ -148,6 +148,19 @@ function unload(): boolean {
 /** The page's one polite live region. */
 const announced = () => document.getElementById('phase-status');
 const confirmBox = () => screen.queryByRole('group', { name: 'Discard this take?' });
+const leaveUploadBox = () =>
+	screen.queryByRole('group', { name: 'Leave before the upload finishes?' });
+/** Holds the next upload's reply until the returned function is called. */
+function holdUpload(reply: () => Response = () => json({ id: 42 }, 201)): () => void {
+	let release!: () => void;
+	const held = new Promise<void>((r) => (release = r));
+	fetch.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
+		uploads.push(init?.body as FormData);
+		await held;
+		return reply();
+	});
+	return release;
+}
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const urls = () => fetch.mock.calls.map((c) => c[0] as string);
 
@@ -201,7 +214,9 @@ test('upload failure shows Try again and resubmits same blob', async () => {
 	expect(document.querySelector('audio')).toHaveAttribute('src', 'blob:take');
 	await fireEvent.click(button('Submit'));
 	await vi.advanceTimersByTimeAsync(0);
-	expect(screen.getByText(/Could not upload the recording: internal/)).toBeInTheDocument();
+	expect(
+		screen.getByText('Could not upload the recording: the server hit an error. The take is kept.')
+	).toBeInTheDocument();
 	expect(screen.getByText(/The take is kept/)).toBeInTheDocument();
 	expect(goto).not.toHaveBeenCalled();
 
@@ -467,9 +482,8 @@ test('leaving with an unsent take asks first; Discard then leaves', async () => 
 	expect(unload()).toBe(false);
 });
 
-test('the guards hold while recording and after a failed upload, and lift once the upload starts', async () => {
+test('the guards hold while recording, after a failed upload and while uploading, and lift once it is sent', async () => {
 	uploadReplies.push(() => json({ error: 'internal' }, 500));
-	let release!: () => void;
 	render(Page);
 	await startRecording();
 	expect(unload()).toBe(true);
@@ -485,19 +499,136 @@ test('the guards hold while recording and after a failed upload, and lift once t
 	expect(await navigate('/')).toBe(true);
 	await key('Escape');
 
-	// The retry's reply is held, so the page sits in uploading.
-	const held = new Promise<void>((r) => (release = r));
-	fetch.mockImplementationOnce(async () => {
-		await held;
-		return json({ id: 42 }, 201);
-	});
+	// The retry's reply is held, so the page sits in uploading: an upload that
+	// fails after the speaker leaves would lose the take.
+	const release = holdUpload();
 	await fireEvent.click(button('Try again'));
 	expect(screen.getByText('Uploading…')).toBeInTheDocument();
-	expect(unload()).toBe(false);
-	expect(await navigate('/')).toBe(false);
+	expect(unload()).toBe(true);
+	expect(await navigate('/')).toBe(true);
+	expect(leaveUploadBox()).toBeInTheDocument();
+	expect(button('Stay')).toHaveFocus();
+	await fireEvent.click(button('Stay'));
+	expect(leaveUploadBox()).toBeNull();
+	expect(goto).not.toHaveBeenCalled();
+
 	release();
 	await vi.advanceTimersByTimeAsync(0);
-	expect(goto).toHaveBeenCalledWith('/sessions/42');
+	expect(goto).toHaveBeenCalledExactlyOnceWith('/sessions/42');
+	// The take is sent: nothing holds the way to Feedback, or anywhere else.
+	expect(await navigate('/sessions/42')).toBe(false);
+	expect(await navigate('/')).toBe(false);
+	expect(unload()).toBe(false);
+});
+
+test('leaving while uploading says what is at stake; Leave goes, and a late reply is ignored', async () => {
+	render(Page);
+	await take(30);
+	const release = holdUpload();
+	await fireEvent.click(button('Submit'));
+	expect(await navigate('/history')).toBe(true);
+	const box = leaveUploadBox()!;
+	expect(box).toHaveTextContent('If it fails after you leave, this take is lost.');
+	expect(box).not.toHaveTextContent(/discard/i);
+	await fireEvent.click(button('Leave'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(goto).toHaveBeenCalledExactlyOnceWith('/history');
+	release();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(goto).toHaveBeenCalledTimes(1); // the session is not opened after leaving
+});
+
+test('a sent take goes to Feedback even while the leave confirm is open', async () => {
+	render(Page);
+	await take(30);
+	const release = holdUpload();
+	await fireEvent.click(button('Submit'));
+	expect(await navigate('/history')).toBe(true);
+	expect(leaveUploadBox()).toBeInTheDocument();
+	release();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(goto).toHaveBeenCalledExactlyOnceWith('/sessions/42');
+	expect(leaveUploadBox()).toBeNull();
+	expect(await navigate('/sessions/42')).toBe(false);
+	expect(unload()).toBe(false);
+});
+
+test('an upload that fails while the leave confirm is open turns it back into Discard', async () => {
+	render(Page);
+	await take(30);
+	const release = holdUpload(() => json({ error: 'internal' }, 500));
+	await fireEvent.click(button('Submit'));
+	expect(await navigate('/history')).toBe(true);
+	release();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(leaveUploadBox()).toBeNull();
+	expect(confirmBox()).toBeInTheDocument();
+	expect(button('Keep it')).toHaveFocus();
+	expect(goto).not.toHaveBeenCalled();
+});
+
+// Upload failures: a refused take can't be sent again; a lost connection can.
+
+test.each([
+	[400, 'audio_required'],
+	[413, 'too_large'],
+	[415, 'unsupported_type'],
+	[400, 'bad_topic'],
+	[400, 'bad_parent'],
+	[403, 'bad_origin']
+])('a %i %s refusal makes Redo the way on, with the reason', async (status, code) => {
+	uploadReplies.push(() => json({ error: code }, status));
+	render(Page);
+	await take(45);
+	await fireEvent.click(button('Submit'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(announced()).toHaveTextContent('Upload failed');
+	expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+	const redo = button('Redo');
+	expect(redo).toHaveClass('primary');
+	expect(redo).toHaveFocus();
+	expect(redo).toHaveAccessibleDescription(/can’t be sent\. Redo records a new take\.$/);
+	expect(document.querySelector('main')).not.toHaveTextContent(code);
+	await key('Enter'); // nothing to resend
+	expect(uploads).toHaveLength(1);
+
+	// Redo still asks before the take goes.
+	await fireEvent.click(redo);
+	expect(confirmBox()).toBeInTheDocument();
+	await fireEvent.click(button('Keep it'));
+	expect(button('Redo')).toHaveFocus();
+	await fireEvent.click(button('Redo'));
+	await fireEvent.click(button('Discard'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(button('Start speaking')).toBeInTheDocument();
+	expect(uploads).toHaveLength(1);
+});
+
+test.each([
+	[
+		'a lost connection',
+		() => Promise.reject(new TypeError('Failed to fetch')),
+		/could not be reached/
+	],
+	['a 503', () => Promise.resolve(json({ error: 'internal' }, 503)), /the server hit an error/]
+])('%s keeps Try again as the way on', async (_, reply, copy) => {
+	render(Page);
+	await take(45);
+	fetch.mockImplementationOnce(async (_url: string, init?: RequestInit) => {
+		uploads.push(init?.body as FormData);
+		return reply();
+	});
+	await fireEvent.click(button('Submit'));
+	await vi.advanceTimersByTimeAsync(0);
+	const again = button('Try again');
+	expect(again).toHaveClass('primary');
+	expect(again).toHaveFocus();
+	expect(again).toHaveAccessibleDescription(copy);
+	expect(button('Redo')).not.toHaveClass('primary');
+	await fireEvent.click(again);
+	await vi.advanceTimersByTimeAsync(0);
+	expect(uploads).toHaveLength(2);
+	expect(goto).toHaveBeenCalledExactlyOnceWith('/sessions/42');
 });
 
 test('focus follows the confirm when it changes kind, and a navigation with no target is not held', async () => {
@@ -569,7 +700,7 @@ test('each phase change moves focus to its primary control and is announced once
 	expect(button('Try again')).toHaveFocus();
 	expect(status).toHaveTextContent('Upload failed');
 	expect(button('Try again')).toHaveAccessibleDescription(
-		'Could not upload the recording: internal. The take is kept.'
+		'Could not upload the recording: the server hit an error. The take is kept.'
 	);
 
 	const held = new Promise<void>((r) => (release = r));

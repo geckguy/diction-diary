@@ -33,6 +33,7 @@ test('prep → countdown → recording', () => {
 		count: 3,
 		elapsed: 0,
 		error: null,
+		permanent: false,
 		confirm: null
 	});
 	s = run(s, tick(59.5));
@@ -97,6 +98,7 @@ test('redo asks first: REDO opens the confirm, DISCARD resets, KEEP carries on',
 		count: 3,
 		elapsed: 0,
 		error: null,
+		permanent: false,
 		confirm: null
 	});
 	const rec = run(redone, { type: 'SPEAK' }, tick(3), tick(4));
@@ -145,11 +147,13 @@ test('LEAVE asks only while an unsent take exists', () => {
 	const short = run(count, tick(3), tick(5), { type: 'STOP' });
 	const uploading = run(review, { type: 'SUBMIT' });
 	const failed = run(uploading, { type: 'UPLOAD_FAIL', error: 'x' });
-	for (const s of [ready, prep, count, uploading]) {
+	const sent = run(uploading, { type: 'UPLOAD_OK' });
+	for (const s of [ready, prep, count, sent]) {
 		expect(hasTake(s.phase)).toBe(false);
 		expect(run(s, { type: 'LEAVE' })).toBe(s);
 	}
-	for (const s of [rec, review, short, failed]) {
+	// An upload in flight still holds the take: if it fails after leaving, the take is lost.
+	for (const s of [rec, review, short, uploading, failed]) {
 		expect(hasTake(s.phase)).toBe(true);
 		expect(run(s, { type: 'LEAVE' })).toEqual({ ...s, confirm: 'leave' });
 	}
@@ -168,11 +172,45 @@ test('UPLOAD_FAIL keeps phase upload_failed and SUBMIT retries', () => {
 	expect(run(s, tick(10))).toEqual(s);
 	s = run(s, { type: 'SUBMIT' });
 	expect(s).toMatchObject({ phase: 'uploading', error: null, elapsed: 45 });
-	expect(run(s, { type: 'UPLOAD_OK' }).phase).toBe('uploading');
+	// Sent: nothing is held any more, even with a leave confirm open.
+	expect(run(s, { type: 'UPLOAD_OK' }).phase).toBe('sent');
+	expect(run(s, { type: 'LEAVE' }, { type: 'UPLOAD_OK' })).toMatchObject({
+		phase: 'sent',
+		confirm: null
+	});
+	// Uploading offers no Redo: there is no Redo button, and R does nothing.
+	expect(run(s, { type: 'REDO' })).toBe(s);
 	// Redo is still a way out after a failure.
 	expect(
 		run(s, { type: 'UPLOAD_FAIL', error: 'x' }, { type: 'REDO' }, { type: 'DISCARD' }).phase
 	).toBe('ready');
+});
+
+test('a permanent upload failure refuses SUBMIT; Redo is the way on', () => {
+	const review = run(initial(limits, false), { type: 'SPEAK' }, tick(3), tick(45), {
+		type: 'STOP'
+	});
+	const failed = run(
+		review,
+		{ type: 'SUBMIT' },
+		{ type: 'UPLOAD_FAIL', error: 'too big', permanent: true }
+	);
+	expect(failed).toMatchObject({ phase: 'upload_failed', error: 'too big', permanent: true });
+	expect(run(failed, { type: 'SUBMIT' })).toBe(failed);
+	expect(run(failed, { type: 'REDO' }).confirm).toBe('redo');
+	expect(run(failed, { type: 'REDO' }, { type: 'DISCARD' })).toEqual(initial(limits, false));
+	// A transient failure after it clears the flag.
+	const transient = run(
+		review,
+		{ type: 'SUBMIT' },
+		{ type: 'UPLOAD_FAIL', error: 'server', permanent: true },
+		{ type: 'REDO' },
+		{ type: 'DISCARD' }
+	);
+	expect(transient.permanent).toBe(false);
+	const retry = run(review, { type: 'SUBMIT' }, { type: 'UPLOAD_FAIL', error: 'server' });
+	expect(retry.permanent).toBe(false);
+	expect(run(retry, { type: 'SUBMIT' }).phase).toBe('uploading');
 });
 
 test('MIC_LOST follows the short-take rule with audio, and drops a take without', () => {

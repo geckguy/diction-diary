@@ -30,6 +30,12 @@ const COACH_NEEDS = ['claude_installed', 'claude_login'];
 
 const POLL_MS = 3000;
 
+/**
+ * The backend's claude_login detail before its startup probe has answered
+ * (CLAUDE_CHECKING_DETAIL in health.py). Not a result: the user may well be signed in.
+ */
+const LOGIN_CHECKING = /^checking\b/;
+
 function loginPending(r: HealthReport | null): boolean {
 	return r === null || r.checks.some((c) => c.name === 'claude_login' && !c.ok);
 }
@@ -65,8 +71,15 @@ export function createHealth(opts: { pollMs?: number } = {}) {
 		report !== null &&
 			RECORD_NEEDS.every((name) => report!.checks.some((c) => c.name === name && c.ok))
 	);
+	// Only a finished check warns: "checking" says nothing yet about the sign-in.
 	const coachWarning = $derived(
-		report !== null && report.checks.some((c) => COACH_NEEDS.includes(c.name) && !c.ok)
+		report !== null &&
+			report.checks.some(
+				(c) =>
+					COACH_NEEDS.includes(c.name) &&
+					!c.ok &&
+					!(c.name === 'claude_login' && LOGIN_CHECKING.test(c.detail))
+			)
 	);
 	const modelState = $derived(modelStateOf(report));
 	const modelProgress = $derived(modelProgressOf(report));

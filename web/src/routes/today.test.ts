@@ -389,6 +389,24 @@ test('a failing claude login warns but still lets you record', async () => {
 	expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
 });
 
+test('no claude auth login advice while the login check is still running', async () => {
+	const checking: HealthCheck = {
+		name: 'claude_login',
+		ok: false,
+		detail: 'checking whether claude is logged in',
+		fix: 'Re-check in a moment.'
+	};
+	stub({ health: [ffmpeg, installed, checking, modelReady, dataDir] });
+	render(Page);
+	expect(await screen.findByRole('link', { name: 'Start speaking' })).toBeInTheDocument();
+	expect(screen.queryByText(/Reviews will wait/)).toBeNull();
+	expect(screen.queryByText('claude auth login')).toBeNull();
+	// The check finishes: not signed in after all, so now it says so.
+	server.health = [ffmpeg, installed, loginFailing, modelReady, dataDir];
+	await vi.advanceTimersByTimeAsync(3000);
+	expect(screen.getByText(/Reviews will wait until Claude is signed in/)).toBeInTheDocument();
+});
+
 test('when every check passes there is no health panel and no coach note', async () => {
 	stub();
 	render(Page);

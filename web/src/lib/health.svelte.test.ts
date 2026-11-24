@@ -112,6 +112,35 @@ test('coachWarning when claude_login fails', async () => {
 	destroy();
 });
 
+test('no coachWarning while the login check is still checking; it stays deep until done', async () => {
+	vi.useFakeTimers();
+	let login = loginChecking;
+	const fetch = vi.fn(async () => reply([ffmpeg, installed, login, modelReady, dataDir]));
+	vi.stubGlobal('fetch', fetch);
+	const { h, destroy } = await start();
+	expect(h.coachWarning).toBe(false);
+	expect(h.canRecord).toBe(true);
+	await vi.advanceTimersByTimeAsync(3000);
+	expect(h.coachWarning).toBe(false);
+	login = loginFailing;
+	await vi.advanceTimersByTimeAsync(3000);
+	expect(h.coachWarning).toBe(true);
+	expect(urls(fetch).every((u) => u === '/api/health?deep=1')).toBe(true);
+	destroy();
+});
+
+test('a missing claude warns even while the login check is checking', async () => {
+	vi.useFakeTimers();
+	const missing: Check = { name: 'claude_installed', ok: false, detail: 'not found', fix: 'x' };
+	vi.stubGlobal(
+		'fetch',
+		vi.fn(async () => reply([ffmpeg, missing, loginChecking, modelReady, dataDir]))
+	);
+	const { h, destroy } = await start();
+	expect(h.coachWarning).toBe(true);
+	destroy();
+});
+
 test('coachWarning when claude is not installed', async () => {
 	vi.useFakeTimers();
 	const missing: Check = { name: 'claude_installed', ok: false, detail: 'not found', fix: 'x' };
