@@ -216,6 +216,7 @@ export type ReviewResponse = {
 export type Notebook = {
 	/** The latest version's text, or null before the first review. */
 	content: string | null;
+	/** Oldest first. */
 	versions: { id: number; session_id: number | null; created_at: string }[];
 };
 
@@ -266,7 +267,8 @@ export type Stats = {
 		calendar: { date: string; count: number }[];
 	};
 	trends: {
-		/** Keyed by metric name, e.g. `wpm`, `mtld`, `rubric_clarity`. Points in session order. */
+		/** Keyed by metric name, e.g. `wpm`, `mtld`, `rubric_clarity`. Points in session order.
+		 * Every trend metric has a key, with an empty list when it has no points. */
 		series: Record<
 			string,
 			{ session_id: number; date: string; value: number; mean7: number }[] | undefined
@@ -278,7 +280,9 @@ export type Stats = {
 		terms: {
 			term: string;
 			kind: string;
-			points: { session_id: number; date: string; count: number; per_min: number }[];
+			/** One point per session in range. `per_min` is null when the session has no
+			 * speaking time to divide by. */
+			points: { session_id: number; date: string; count: number; per_min: number | null }[];
 		}[];
 		/** Both empty with fewer than 10 sessions in range. */
 		retired: { term: string; before: number; after: number }[];
