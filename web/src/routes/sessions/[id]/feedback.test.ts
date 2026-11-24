@@ -163,13 +163,12 @@ let replies: SessionDetail[];
 let audioMissing: boolean;
 let fetch: ReturnType<typeof vi.fn>;
 let play: ReturnType<typeof vi.spyOn>;
-let createObjectURL: ReturnType<typeof vi.fn>;
-let revokeObjectURL: ReturnType<typeof vi.fn>;
+let createObjectURL: ReturnType<typeof vi.fn<(b: Blob) => string>>;
+let revokeObjectURL: ReturnType<typeof vi.fn<(u: string) => void>>;
 
 const sessionGets = () =>
 	fetch.mock.calls.filter(([url, init]) => url === '/api/sessions/42' && !init?.method).length;
-const retries = () =>
-	fetch.mock.calls.filter(([url]) => url === '/api/sessions/42/retry').length;
+const retries = () => fetch.mock.calls.filter(([url]) => url === '/api/sessions/42/retry').length;
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -191,8 +190,8 @@ beforeEach(() => {
 		return json({ error: 'not_found' }, 404);
 	});
 	vi.stubGlobal('fetch', fetch);
-	createObjectURL = vi.fn(() => 'blob:take');
-	revokeObjectURL = vi.fn();
+	createObjectURL = vi.fn((_b: Blob) => 'blob:take');
+	revokeObjectURL = vi.fn((_u: string) => {});
 	const RealURL = URL;
 	vi.stubGlobal(
 		'URL',
@@ -222,7 +221,11 @@ test('polls until done then renders gist, issues, focus, rubric', async () => {
 	await settle();
 	expect(screen.getByRole('status')).toHaveTextContent('Analysing and reviewing');
 	const stages = screen.getByRole('list', { name: 'Stages' });
-	expect(within(stages).getAllByRole('listitem').map((li) => li.textContent?.trim())).toEqual([
+	expect(
+		within(stages)
+			.getAllByRole('listitem')
+			.map((li) => li.textContent?.trim())
+	).toEqual([
 		expect.stringContaining('Transcribing'),
 		expect.stringContaining('Analysing'),
 		expect.stringContaining('Reviewing')

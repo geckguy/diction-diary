@@ -288,8 +288,9 @@
 
 {#snippet word(w: Word)}
 	{@const tok = displayToken(w.text)}
-	{#if tok.nonspeech}<span class="nonspeech" data-idx={w.index}>({tok.text})</span
-		>{:else}<span data-idx={w.index}>{tok.text}</span>{/if}
+	{#if tok.nonspeech}<span class="nonspeech" data-idx={w.index}>({tok.text})</span>{:else}<span
+			data-idx={w.index}>{tok.text}</span
+		>{/if}
 {/snippet}
 
 {#snippet segment(sg: Segment)}
@@ -388,8 +389,8 @@
 					<section class="notice" aria-label="Review pending">
 						<p>
 							The coach couldn’t review this yet ({COACH_REASON[s.error ?? ''] ??
-								'it returned something unusable'}). The marks and numbers below are the
-							analyser’s alone.
+								'it returned something unusable'}). The marks and numbers below are the analyser’s
+							alone.
 						</p>
 						<Button onclick={retry} disabled={retrying}>Re-run review</Button>
 					</section>

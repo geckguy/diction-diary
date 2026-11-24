@@ -132,7 +132,7 @@ export function segments(
 
 	const out: Segment[] = [];
 	let c = 0;
-	for (let i = 0; i < words.length; ) {
+	for (let i = 0; i < words.length;) {
 		const pauseBefore = pauseAt.get(i) ?? null;
 		const cluster = clusters[c];
 		if (cluster && cluster.from === i) {
