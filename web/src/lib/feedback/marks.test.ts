@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { expect, test } from 'vitest';
 import type { Finding, Word } from '#lib/api.ts';
-import { displayToken, KIND_PRIORITY, segments } from './marks.ts';
+import { CERTAIN_FILLERS, displayToken, KIND_PRIORITY, segments } from './marks.ts';
 
 /** Words 0.3 s apart, each 0.2 s long, unless `at` gives a start. */
 function words(texts: string[], at: Record<number, number> = {}): Word[] {
@@ -180,4 +182,27 @@ test('words are looked up by index, not position', () => {
 	const ws = words(['x', 'y', 'z']).map((w) => ({ ...w, index: w.index + 10 }));
 	const segs = segments(ws, [finding({ start_idx: 11, end_idx: 11 })], { showRejected: false });
 	expect(segs.map((s) => s.display !== null)).toEqual([false, true, false]);
+});
+
+test('a pause inside a multi-word mark is not drawn', () => {
+	// "kind of" with 1.5 s between the two words, under one hedge
+	const ws = words(['It', 'kind', 'of', 'works'], { 2: 2.1 });
+	const segs = segments(ws, [finding({ kind: 'hedge', start_idx: 1, end_idx: 2 })], {
+		showRejected: false
+	});
+	expect(segs.map((s) => s.words.map((w) => w.text).join(' '))).toEqual(['It', 'kind of', 'works']);
+	expect(segs.map((s) => s.pauseBefore)).toEqual([null, null, null]);
+});
+
+test('CERTAIN_FILLERS matches lexicon.toml [fillers] certain', () => {
+	const toml = readFileSync(
+		resolve(import.meta.dirname, '../../../../src/diction_diary/analysis/lexicon.toml'),
+		'utf8'
+	);
+	const section = toml.split(/^\[fillers\]\s*$/m)[1]?.split(/^\[/m)[0] ?? '';
+	const line = section.match(/^certain\s*=\s*\[(.*)\]\s*$/m);
+	expect(line).not.toBeNull();
+	const listed = [...line![1].matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+	expect(listed.length).toBeGreaterThan(0);
+	expect([...CERTAIN_FILLERS].sort()).toEqual([...listed].sort());
 });

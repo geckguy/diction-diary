@@ -159,8 +159,12 @@ const failed = (error: string): SessionDetail => ({
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
-let replies: SessionDetail[];
+/** A session, or an error status the GET answers with. */
+let replies: (SessionDetail | number)[];
 let audioMissing: boolean;
+/** Audio fetches that fail with a 500 before one succeeds. */
+let audioFailures: number;
+let retryReply: () => Response;
 let fetch: ReturnType<typeof vi.fn>;
 let play: ReturnType<typeof vi.spyOn>;
 let createObjectURL: ReturnType<typeof vi.fn<(b: Blob) => string>>;
@@ -169,22 +173,29 @@ let revokeObjectURL: ReturnType<typeof vi.fn<(u: string) => void>>;
 const sessionGets = () =>
 	fetch.mock.calls.filter(([url, init]) => url === '/api/sessions/42' && !init?.method).length;
 const retries = () => fetch.mock.calls.filter(([url]) => url === '/api/sessions/42/retry').length;
+const audioGets = () => fetch.mock.calls.filter(([url]) => url === '/api/sessions/42/audio').length;
 
 beforeEach(() => {
 	vi.useFakeTimers();
 	page.params = { id: '42' };
 	replies = [base];
 	audioMissing = false;
+	audioFailures = 0;
+	retryReply = () => json({ id: 42, status: 'analysing' });
 	fetch = vi.fn(async (url: string, init?: RequestInit) => {
 		if (url === '/api/sessions/42' && !init?.method) {
 			const next = replies.length > 1 ? replies.shift()! : replies[0];
-			return json(next);
+			return typeof next === 'number' ? json({ error: 'internal' }, next) : json(next);
 		}
 		if (url === '/api/sessions/42/retry' && init?.method === 'POST') {
-			return json({ id: 42, status: 'analysing' });
+			return retryReply();
 		}
 		if (url === '/api/sessions/42/audio') {
 			if (audioMissing) return json({ error: 'not_found' }, 404);
+			if (audioFailures > 0) {
+				audioFailures--;
+				return json({ error: 'internal' }, 500);
+			}
 			return new Response('x', { status: 200, headers: { 'Content-Type': 'audio/webm' } });
 		}
 		return json({ error: 'not_found' }, 404);
@@ -566,6 +577,101 @@ test('narrow on coach_pending: the legend still sits above Your words', async ()
 	const legend = screen.getByRole('list', { name: 'What the marks mean' });
 	expect(screen.getByRole('main')).toContainElement(legend);
 	expect(before(legend, screen.getByRole('heading', { name: 'Your words' }))).toBe(true);
+});
+
+test('a failed audio fetch offers Try again, which fetches it again', async () => {
+	audioFailures = 1;
+	render(Page);
+	await settle();
+	expect(audioGets()).toBe(1);
+	expect(document.querySelector('audio')).toBeNull();
+	expect(screen.getByText(/The recording could not be loaded/)).toBeInTheDocument();
+	const again = screen.getByRole('button', { name: /Try again/ });
+	expect(again).toHaveAccessibleName('Try again to load the recording');
+	// the record-again link is a different control
+	expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute(
+		'href',
+		'/record?parent=42'
+	);
+
+	await fireEvent.click(again);
+	await settle();
+	expect(audioGets()).toBe(2);
+	expect(document.querySelector('audio')).toHaveAttribute('src', 'blob:take');
+	expect(screen.queryByText(/The recording could not be loaded/)).toBeNull();
+	expect(screen.getByRole('button', { name: 'Hear it' })).toBeInTheDocument();
+});
+
+test('a missing recording (404) offers no Try again', async () => {
+	audioMissing = true;
+	render(Page);
+	await settle();
+	expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+});
+
+test('poll errors back off after five in a row and reset on success', async () => {
+	// six failures, then the pipeline is still running, then done
+	replies = [500, 500, 500, 500, 500, 500, 500, pending, 500, base];
+	render(Page);
+	await settle();
+	expect(sessionGets()).toBe(1);
+	// failures 1 to 5 retry after a second each
+	for (let n = 2; n <= 6; n++) {
+		await settle(1000);
+		expect(sessionGets()).toBe(n);
+	}
+	// the sixth failure waits 2 s
+	await settle(1999);
+	expect(sessionGets()).toBe(6);
+	await settle(1);
+	expect(sessionGets()).toBe(7);
+	// the seventh waits 4 s
+	await settle(3999);
+	expect(sessionGets()).toBe(7);
+	await settle(1);
+	expect(sessionGets()).toBe(8);
+	// a success polls again after a second, and resets the count
+	await settle(1000);
+	expect(sessionGets()).toBe(9);
+	await settle(1000);
+	expect(sessionGets()).toBe(10);
+	expect(screen.getByText(review.gist)).toBeInTheDocument();
+});
+
+test('a poll error before the first answer says so and keeps trying', async () => {
+	replies = [500, base];
+	render(Page);
+	await settle();
+	expect(
+		screen.getByText('Could not load this session: internal. Trying again.')
+	).toBeInTheDocument();
+	await settle(1000);
+	expect(screen.getByText(review.gist)).toBeInTheDocument();
+	expect(screen.queryByText(/Trying again/)).toBeNull();
+});
+
+test('a poll error mid-pipeline keeps the page and says it lost touch', async () => {
+	replies = [pending, 500, base];
+	render(Page);
+	await settle();
+	await settle(1000);
+	expect(screen.getByText('Lost touch with the server. Trying again.')).toBeInTheDocument();
+	expect(screen.getByRole('status')).toHaveTextContent('Analysing and reviewing');
+	await settle(1000);
+	expect(screen.queryByText(/Lost touch/)).toBeNull();
+	expect(screen.getByText(review.gist)).toBeInTheDocument();
+});
+
+test('a 409 cannot_retry says the session can’t be retried', async () => {
+	replies = [coachPending];
+	retryReply = () => json({ error: 'cannot_retry' }, 409);
+	render(Page);
+	await settle();
+	await fireEvent.click(screen.getByRole('button', { name: 'Re-run review' }));
+	await settle();
+	expect(retries()).toBe(1);
+	expect(screen.getByText('This session can’t be retried right now.')).toBeInTheDocument();
+	expect(screen.getByRole('button', { name: 'Re-run review' })).not.toBeDisabled();
 });
 
 test('a mark’s note is moved left so it stays inside the transcript', async () => {

@@ -15,6 +15,7 @@
 	import { NETWORK_ERROR } from '#lib/health.svelte.ts';
 	import { segments } from '#lib/feedback/marks.ts';
 	import { coachNotes } from '#lib/feedback/notes.ts';
+	import { POLL_MS, pollDelay } from '#lib/feedback/poll.ts';
 	import Transcript from '#lib/feedback/Transcript.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -24,7 +25,6 @@
 	import { mediaQuery } from '#lib/ui/media.svelte.ts';
 	import { reducedMotion } from '#lib/ui/motion.svelte.ts';
 
-	const POLL_MS = 1000;
 	const PENDING: SessionStatus[] = ['recorded', 'transcribing', 'analysing'];
 
 	const motion = reducedMotion();
@@ -51,6 +51,8 @@
 	let gen = 0;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let objectUrl: string | null = null;
+	/** Polls that have failed in a row; the wait grows after five (pollDelay). */
+	let failures = 0;
 
 	function message(e: unknown): string {
 		if (e instanceof ApiError) return e.code;
@@ -58,20 +60,22 @@
 		return e instanceof Error ? e.message : String(e);
 	}
 
-	function schedule(g: number, id: string) {
+	function schedule(g: number, id: string, ms: number) {
 		clearTimeout(timer);
-		timer = setTimeout(() => poll(g, id), POLL_MS);
+		timer = setTimeout(() => poll(g, id), ms);
 	}
 
-	/** Fetches the session; polls again every second while the pipeline runs. */
+	/** Fetches the session; polls again every second while the pipeline runs, and
+	 * after an error, more slowly once errors keep coming. */
 	async function poll(g: number, id: string) {
 		try {
 			const s = await getSession(Number(id));
 			if (g !== gen) return;
 			session = s;
 			pollError = null;
+			failures = 0;
 			if (PENDING.includes(s.status)) {
-				schedule(g, id);
+				schedule(g, id, POLL_MS);
 			} else if (s.transcript !== null && (s.status === 'done' || s.status === 'coach_pending')) {
 				loadAudio(g, s.id);
 			}
@@ -82,7 +86,8 @@
 				return;
 			}
 			pollError = message(e);
-			schedule(g, id);
+			failures++;
+			schedule(g, id, pollDelay(failures));
 		}
 	}
 
@@ -103,8 +108,16 @@
 		}
 	}
 
+	/** Try again after a failed audio fetch (not a 404: that one is gone for good). */
+	function reloadAudio() {
+		if (session === null || audioState !== 'error') return;
+		audioState = 'idle';
+		loadAudio(gen, session.id);
+	}
+
 	function stop() {
 		gen++;
+		failures = 0;
 		clearTimeout(timer);
 		if (objectUrl !== null) URL.revokeObjectURL(objectUrl);
 		objectUrl = null;
@@ -455,7 +468,15 @@
 						{:else if audioState === 'missing'}
 							<p class="quiet">No recording is stored for this session, so playback is off.</p>
 						{:else if audioState === 'error'}
-							<p class="quiet">The recording could not be loaded, so playback is off.</p>
+							<p class="quiet">
+								The recording could not be loaded, so playback is off.
+								<button
+									type="button"
+									class="inline-action"
+									aria-label="Try again to load the recording"
+									onclick={reloadAudio}>Try again</button
+								>
+							</p>
 						{/if}
 						{#if hasRejected}
 							<label class="toggle">
@@ -744,6 +765,21 @@
 	}
 	audio {
 		width: 100%;
+	}
+	.inline-action {
+		font: inherit;
+		color: var(--ink);
+		background: none;
+		border: 0;
+		padding: 0;
+		cursor: pointer;
+		text-decoration: underline;
+		text-decoration-color: var(--border);
+		text-underline-offset: 0.25em;
+		border-radius: var(--r-sm);
+	}
+	.inline-action:hover {
+		text-decoration-color: var(--ink);
 	}
 	.toggle {
 		display: inline-flex;

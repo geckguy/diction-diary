@@ -36,8 +36,10 @@ export const KIND_PRIORITY: readonly FindingKind[] = [
 	'other'
 ];
 
-/** The transcriber's certain fillers (lexicon.toml), which it writes as `[UM]`, `[UH]`. */
-const CERTAIN_FILLERS = new Set(['um', 'uh', 'uhm', 'er', 'erm', 'hmm', 'mm', 'ah']);
+/** The transcriber's certain fillers, which it writes as `[UM]`, `[UH]`. A copy of
+ * `certain` under `[fillers]` in src/diction_diary/analysis/lexicon.toml; marks.test.ts
+ * reads that file and fails if the two drift apart. */
+export const CERTAIN_FILLERS = new Set(['um', 'uh', 'uhm', 'er', 'erm', 'hmm', 'mm', 'ah']);
 
 const PAUSE_S = 1.0;
 /** Float slack: 3.3 - 2.3 is 0.9999…, and a 1.0 s gap still counts. */
