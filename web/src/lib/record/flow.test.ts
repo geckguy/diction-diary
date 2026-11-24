@@ -1,5 +1,13 @@
 import { afterEach, expect, test } from 'vitest';
-import { initial, keyEvent, next, type FlowEvent, type FlowState, type Limits } from './flow.ts';
+import {
+	hasTake,
+	initial,
+	keyEvent,
+	next,
+	type FlowEvent,
+	type FlowState,
+	type Limits
+} from './flow.ts';
 
 const limits: Limits = {
 	prep_seconds: 60,
@@ -19,7 +27,14 @@ afterEach(() => {
 
 test('prep → countdown → recording', () => {
 	let s = initial(limits, true);
-	expect(s).toEqual({ phase: 'prep', prepLeft: 60, count: 3, elapsed: 0, error: null });
+	expect(s).toEqual({
+		phase: 'prep',
+		prepLeft: 60,
+		count: 3,
+		elapsed: 0,
+		error: null,
+		confirm: null
+	});
 	s = run(s, tick(59.5));
 	expect(s.phase).toBe('prep');
 	expect(s.prepLeft).toBeCloseTo(0.5);
@@ -67,19 +82,79 @@ test('stop under short_warning → short', () => {
 	expect(run(rec, tick(20), { type: 'STOP' }).phase).toBe('review');
 });
 
-test('redo from review resets elapsed', () => {
+test('redo asks first: REDO opens the confirm, DISCARD resets, KEEP carries on', () => {
 	const review = run(initial(limits, false), { type: 'SPEAK' }, tick(3), tick(45), {
 		type: 'STOP'
 	});
 	expect(review.phase).toBe('review');
-	const redone = run(review, { type: 'REDO' });
-	expect(redone).toEqual({ phase: 'ready', prepLeft: 60, count: 3, elapsed: 0, error: null });
-	for (const from of [
-		run(review, { type: 'REDO' }, { type: 'SPEAK' }, tick(3), tick(4)), // recording
-		run(review, { type: 'REDO' }, { type: 'SPEAK' }, tick(3), tick(4), { type: 'STOP' }) // short
-	]) {
-		expect(run(from, { type: 'REDO' })).toEqual(redone);
+	const asking = run(review, { type: 'REDO' });
+	expect(asking).toEqual({ ...review, confirm: 'redo' });
+	expect(run(asking, { type: 'KEEP' })).toEqual(review);
+	const redone = run(asking, { type: 'DISCARD' });
+	expect(redone).toEqual({
+		phase: 'ready',
+		prepLeft: 60,
+		count: 3,
+		elapsed: 0,
+		error: null,
+		confirm: null
+	});
+	const rec = run(redone, { type: 'SPEAK' }, tick(3), tick(4));
+	const failed = run(review, { type: 'SUBMIT' }, { type: 'UPLOAD_FAIL', error: 'x' });
+	for (const from of [rec, run(rec, { type: 'STOP' }), failed]) {
+		expect(run(from, { type: 'REDO' })).toEqual({ ...from, confirm: 'redo' });
+		expect(run(from, { type: 'REDO' }, { type: 'DISCARD' })).toEqual(redone);
 	}
+	// Nothing to discard: DISCARD and KEEP do nothing without a confirm.
+	expect(run(review, { type: 'DISCARD' })).toBe(review);
+	expect(run(review, { type: 'KEEP' })).toBe(review);
+});
+
+test('countdown Cancel needs no confirm: there is no audio yet', () => {
+	const count = run(initial(limits, false), { type: 'SPEAK' }, tick(1));
+	expect(run(count, { type: 'REDO' })).toEqual(initial(limits, false));
+});
+
+test('the recording keeps running while the confirm is open', () => {
+	const asking = run(initial(limits, false), { type: 'SPEAK' }, tick(3), tick(10), {
+		type: 'REDO'
+	});
+	let s = run(asking, tick(5));
+	expect(s).toMatchObject({ phase: 'recording', elapsed: 15, confirm: 'redo' });
+	// Stop and Submit wait for the answer.
+	expect(run(s, { type: 'STOP' })).toBe(s);
+	expect(run(s, { type: 'KEEP' }, { type: 'STOP' }).phase).toBe('short');
+	// Reaching max ends the take but keeps the question open.
+	s = run(s, tick(200));
+	expect(s).toMatchObject({ phase: 'review', elapsed: 180, confirm: 'redo' });
+	expect(run(s, { type: 'SUBMIT' })).toBe(s);
+	// A mic lost with nothing captured has nothing left to ask about.
+	expect(run(asking, { type: 'MIC_LOST', captured: false }).confirm).toBeNull();
+	expect(run(asking, { type: 'MIC_LOST', captured: true })).toMatchObject({
+		phase: 'short',
+		confirm: 'redo'
+	});
+});
+
+test('LEAVE asks only while an unsent take exists', () => {
+	const ready = initial(limits, false);
+	const prep = initial(limits, true);
+	const count = run(ready, { type: 'SPEAK' });
+	const rec = run(count, tick(3), tick(30));
+	const review = run(rec, { type: 'STOP' });
+	const short = run(count, tick(3), tick(5), { type: 'STOP' });
+	const uploading = run(review, { type: 'SUBMIT' });
+	const failed = run(uploading, { type: 'UPLOAD_FAIL', error: 'x' });
+	for (const s of [ready, prep, count, uploading]) {
+		expect(hasTake(s.phase)).toBe(false);
+		expect(run(s, { type: 'LEAVE' })).toBe(s);
+	}
+	for (const s of [rec, review, short, failed]) {
+		expect(hasTake(s.phase)).toBe(true);
+		expect(run(s, { type: 'LEAVE' })).toEqual({ ...s, confirm: 'leave' });
+	}
+	expect(run(review, { type: 'REDO' }, { type: 'LEAVE' }).confirm).toBe('leave');
+	expect(run(review, { type: 'LEAVE' }, { type: 'DISCARD' })).toEqual(ready);
 });
 
 test('UPLOAD_FAIL keeps phase upload_failed and SUBMIT retries', () => {
@@ -95,7 +170,9 @@ test('UPLOAD_FAIL keeps phase upload_failed and SUBMIT retries', () => {
 	expect(s).toMatchObject({ phase: 'uploading', error: null, elapsed: 45 });
 	expect(run(s, { type: 'UPLOAD_OK' }).phase).toBe('uploading');
 	// Redo is still a way out after a failure.
-	expect(run(s, { type: 'UPLOAD_FAIL', error: 'x' }, { type: 'REDO' }).phase).toBe('ready');
+	expect(
+		run(s, { type: 'UPLOAD_FAIL', error: 'x' }, { type: 'REDO' }, { type: 'DISCARD' }).phase
+	).toBe('ready');
 });
 
 test('MIC_LOST follows the short-take rule with audio, and drops a take without', () => {
@@ -149,6 +226,27 @@ test('keyEvent ignores keys in textarea/input/select', () => {
 	plain.setAttribute('contenteditable', 'false');
 	document.body.append(plain);
 	expect(keyEvent('ready', ' ', plain)).toEqual({ type: 'SPEAK' });
+});
+
+test('while the confirm is open, R discards, Esc keeps, and Space and Enter do nothing', () => {
+	const body = document.body;
+	for (const phase of ['recording', 'review', 'short', 'upload_failed'] as const) {
+		expect(keyEvent(phase, 'r', body, true)).toEqual({ type: 'DISCARD' });
+		expect(keyEvent(phase, 'R', body, true)).toEqual({ type: 'DISCARD' });
+		expect(keyEvent(phase, 'Escape', body, true)).toEqual({ type: 'KEEP' });
+		expect(keyEvent(phase, ' ', body, true)).toBeNull();
+		expect(keyEvent(phase, 'Enter', body, true)).toBeNull();
+	}
+	// Enter on the focused Discard button is the button's own.
+	const discard = document.createElement('button');
+	document.body.append(discard);
+	expect(keyEvent('review', 'Enter', discard, true)).toBeNull();
+	expect(keyEvent('review', 'r', discard, true)).toEqual({ type: 'DISCARD' });
+	// R is typing in a field, even with the confirm open.
+	const field = document.createElement('textarea');
+	document.body.append(field);
+	expect(keyEvent('review', 'r', field, true)).toBeNull();
+	expect(keyEvent('review', 'Escape', body)).toBeNull();
 });
 
 test('R in recording → REDO, Enter in review → SUBMIT', () => {

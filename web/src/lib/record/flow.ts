@@ -1,5 +1,7 @@
 // The record screen's state machine: prep → countdown → recording → review or
 // short → uploading (→ upload_failed). Pure; the page runs the side effects.
+// Throwing a take away always takes two steps: REDO or LEAVE opens a confirm,
+// and only DISCARD drops the audio.
 import type { Settings } from '#lib/api.ts';
 import { ownsKey } from '#lib/keys.ts';
 
@@ -25,6 +27,11 @@ export type FlowState = {
 	elapsed: number;
 	/** Why the last upload failed. */
 	error: string | null;
+	/**
+	 * Open while "Discard this take?" waits for an answer: 'redo' from Redo or R,
+	 * 'leave' from navigating away. The take carries on underneath, recording included.
+	 */
+	confirm: 'redo' | 'leave' | null;
 };
 
 export type FlowEvent =
@@ -32,7 +39,13 @@ export type FlowEvent =
 	| { type: 'SPEAK' }
 	| { type: 'TICK'; dt: number }
 	| { type: 'STOP' }
+	/** Redo: asks first when there is audio to lose; the countdown cancels at once. */
 	| { type: 'REDO' }
+	/** Navigating away with an unsent take: asks first. */
+	| { type: 'LEAVE' }
+	/** The confirm's answers. */
+	| { type: 'DISCARD' }
+	| { type: 'KEEP' }
 	| { type: 'SUBMIT' }
 	| { type: 'SUBMIT_ANYWAY' }
 	| { type: 'UPLOAD_OK' }
@@ -48,8 +61,16 @@ export function initial(limits: Limits, withPrep: boolean): FlowState {
 		prepLeft: limits.prep_seconds,
 		count: COUNTDOWN,
 		elapsed: 0,
-		error: null
+		error: null,
+		confirm: null
 	};
+}
+
+/** True in the phases that hold audio the speaker has not sent. */
+export function hasTake(phase: Phase): boolean {
+	return (
+		phase === 'recording' || phase === 'review' || phase === 'short' || phase === 'upload_failed'
+	);
 }
 
 const countdown = (s: FlowState): FlowState => ({ ...s, phase: 'countdown', count: COUNTDOWN });
@@ -87,17 +108,24 @@ export function next(s: FlowState, e: FlowEvent, limits: Limits): FlowState {
 			return s;
 		}
 		case 'STOP':
-			return s.phase === 'recording' ? stopped(s, limits) : s;
+			return s.phase === 'recording' && s.confirm === null ? stopped(s, limits) : s;
 		case 'REDO':
-			return ['countdown', 'recording', 'review', 'short', 'upload_failed'].includes(s.phase)
-				? initial(limits, false)
-				: s;
+			if (s.phase === 'countdown') return initial(limits, false);
+			return hasTake(s.phase) && s.confirm === null ? { ...s, confirm: 'redo' } : s;
+		case 'LEAVE':
+			return hasTake(s.phase) && s.confirm !== 'leave' ? { ...s, confirm: 'leave' } : s;
+		case 'DISCARD':
+			return s.confirm !== null ? initial(limits, false) : s;
+		case 'KEEP':
+			return s.confirm !== null ? { ...s, confirm: null } : s;
 		case 'SUBMIT':
-			return s.phase === 'review' || s.phase === 'upload_failed'
+			return (s.phase === 'review' || s.phase === 'upload_failed') && s.confirm === null
 				? { ...s, phase: 'uploading', error: null }
 				: s;
 		case 'SUBMIT_ANYWAY':
-			return s.phase === 'short' ? { ...s, phase: 'uploading', error: null } : s;
+			return s.phase === 'short' && s.confirm === null
+				? { ...s, phase: 'uploading', error: null }
+				: s;
 		case 'UPLOAD_OK':
 			return s; // the page moves on to the session
 		case 'MIC_LOST':
@@ -110,12 +138,23 @@ export function next(s: FlowState, e: FlowEvent, limits: Limits): FlowState {
 
 /**
  * The shortcut for `key` in `phase`: Space starts (ready) and stops (recording),
- * R redoes (recording, review, short), Enter submits (review). Null when focus
- * is somewhere that uses the key itself, such as the prep scratchpad. The
- * caller drops presses with Ctrl, Meta or Alt held, and repeats.
+ * R asks to redo (recording, review, short), Enter submits (review). While the
+ * discard confirm is open, R discards and Esc keeps the take; nothing else
+ * fires. Null when focus is somewhere that uses the key itself, such as the
+ * prep scratchpad. The caller drops presses with Ctrl, Meta or Alt held, and repeats.
  */
-export function keyEvent(phase: Phase, key: string, target: EventTarget | null): FlowEvent | null {
+export function keyEvent(
+	phase: Phase,
+	key: string,
+	target: EventTarget | null,
+	confirming = false
+): FlowEvent | null {
 	if (ownsKey(target, key)) return null;
+	if (confirming) {
+		if (key === 'r' || key === 'R') return { type: 'DISCARD' };
+		if (key === 'Escape') return { type: 'KEEP' };
+		return null;
+	}
 	if (key === ' ') {
 		if (phase === 'ready') return { type: 'SPEAK' };
 		if (phase === 'recording') return { type: 'STOP' };

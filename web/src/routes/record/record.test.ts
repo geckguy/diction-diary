@@ -1,11 +1,22 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { HealthCheck, SessionDetail, Settings, TodayView, Topic } from '#lib/api.ts';
 import { FakeAudioContext, FakeMediaRecorder, FakeStream } from '#lib/record/fakes.ts';
 import Page from './+page.svelte';
 
+type Nav = {
+	type: string;
+	to: { url: URL } | null;
+	willUnload: boolean;
+	cancel: () => void;
+};
 const goto = vi.hoisted(() => vi.fn());
-vi.mock('$app/navigation', () => ({ goto }));
+const guards = vi.hoisted(() => [] as ((nav: Nav) => void)[]);
+vi.mock('$app/navigation', () => ({
+	goto,
+	beforeNavigate: (fn: (nav: Nav) => void) => guards.push(fn)
+}));
 const page = vi.hoisted(() => ({ url: new URL('http://127.0.0.1/record') }));
 vi.mock('$app/state', () => ({ page }));
 
@@ -120,12 +131,31 @@ function stubMedia() {
 }
 
 const key = (k: string, target: Element = document.body) => fireEvent.keyDown(target, { key: k });
+/** A link click to `path`, as SvelteKit's beforeNavigate sees it; true when it was stopped. */
+async function navigate(path: string, type = 'link'): Promise<boolean> {
+	const cancel = vi.fn();
+	const nav = { type, to: { url: new URL(path, location.origin) }, willUnload: false, cancel };
+	guards.forEach((fn) => fn(nav));
+	await tick();
+	return cancel.mock.calls.length > 0;
+}
+/** A tab close or reload; true when the page asked the browser to hold it. */
+function unload(): boolean {
+	const e = new Event('beforeunload', { cancelable: true });
+	window.dispatchEvent(e);
+	return e.defaultPrevented;
+}
+const confirmBox = () => screen.queryByRole('group', { name: 'Discard this take?' });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const urls = () => fetch.mock.calls.map((c) => c[0] as string);
 
-async function startRecording() {
+async function startRecordingRaw() {
 	await fireEvent.click(await screen.findByRole('button', { name: 'Start recording' }));
 	await vi.advanceTimersByTimeAsync(3100);
+}
+
+async function startRecording() {
+	await startRecordingRaw();
 	expect(screen.getByText('Recording')).toBeInTheDocument();
 }
 
@@ -140,6 +170,7 @@ async function take(seconds: number) {
 beforeEach(() => {
 	vi.useFakeTimers();
 	goto.mockClear();
+	guards.length = 0;
 	page.url = new URL('http://127.0.0.1/record');
 	uploads = [];
 	uploadReplies = [];
@@ -281,12 +312,24 @@ test('a short take offers Submit anyway and Redo', async () => {
 	expect(goto).toHaveBeenCalledWith('/sessions/42');
 });
 
-test('R while recording redoes: the take is dropped and the mic reopened', async () => {
+test('R while recording asks first; R again drops the take and reopens the mic', async () => {
 	render(Page);
 	await startRecording();
 	await vi.advanceTimersByTimeAsync(10_000);
 	await key('r');
+	expect(confirmBox()).toBeInTheDocument();
+	expect(button('Discard')).toHaveFocus();
+	// The take carries on underneath the question.
+	expect(screen.getByText('Recording')).toBeInTheDocument();
+	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
+	expect(streams[0].tracks[0].stopped).toBe(false);
+	await key(' '); // Space waits for the answer
 	await vi.advanceTimersByTimeAsync(0);
+	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
+
+	await key('r');
+	await vi.advanceTimersByTimeAsync(0);
+	expect(confirmBox()).toBeNull();
 	expect(screen.queryByText('Recording')).toBeNull();
 	expect(await screen.findByRole('button', { name: 'Start recording' })).toBeEnabled();
 	expect(streams[0].tracks[0].stopped).toBe(true);
@@ -297,10 +340,43 @@ test('R while recording redoes: the take is dropped and the mic reopened', async
 	await startRecording();
 	await fireEvent.keyDown(document.body, { key: 'r', ctrlKey: true });
 	await fireEvent.keyDown(document.body, { key: 'r', metaKey: true });
+	expect(confirmBox()).toBeNull();
 	expect(screen.getByText('Recording')).toBeInTheDocument();
 });
 
-test('Space starts and stops; R from review redoes', async () => {
+test('Esc or Keep it cancels the confirm: the recording carries on and focus returns to Redo', async () => {
+	render(Page);
+	await startRecording();
+	await vi.advanceTimersByTimeAsync(5_000);
+	await key('R');
+	expect(confirmBox()).toBeInTheDocument();
+	await key('Escape');
+	expect(confirmBox()).toBeNull();
+	expect(button('Redo')).toHaveFocus();
+	await fireEvent.click(button('Redo'));
+	expect(button('Discard')).toHaveFocus();
+	await fireEvent.click(button('Keep it'));
+	expect(confirmBox()).toBeNull();
+	expect(button('Redo')).toHaveFocus();
+	expect(FakeMediaRecorder.instances).toHaveLength(1);
+	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
+	// The clock kept going the whole time.
+	await vi.advanceTimersByTimeAsync(20_000);
+	await fireEvent.click(button('Stop'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.getByText('0:25')).toBeInTheDocument();
+	expect(button('Submit')).toBeInTheDocument();
+});
+
+test('the Redo buttons are named Redo, with R as their shortcut', async () => {
+	render(Page);
+	await take(30);
+	const redo = button('Redo');
+	expect(redo).toHaveAttribute('aria-keyshortcuts', 'R');
+	expect(redo.querySelector('kbd')).toHaveAttribute('aria-hidden', 'true');
+});
+
+test('Space starts and stops; R from review asks, and Discard drops the take', async () => {
 	render(Page);
 	await screen.findByRole('button', { name: 'Start recording' });
 	await key(' ');
@@ -311,10 +387,119 @@ test('Space starts and stops; R from review redoes', async () => {
 	await vi.advanceTimersByTimeAsync(0);
 	expect(button('Submit')).toBeInTheDocument();
 	await key('R');
+	// The confirm takes the actions' place, and Enter can't submit behind it.
+	expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+	await key('Enter');
 	await vi.advanceTimersByTimeAsync(0);
+	expect(uploads).toHaveLength(0);
+	expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+	await fireEvent.click(button('Discard'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(confirmBox()).toBeNull();
 	expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
 	expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:take');
 	expect(uploads).toHaveLength(0);
+});
+
+test('the short take and a failed upload ask before Redo discards', async () => {
+	uploadReplies.push(() => json({ error: 'internal' }, 500));
+	render(Page);
+	await take(8);
+	await fireEvent.click(button('Redo'));
+	expect(confirmBox()).toBeInTheDocument();
+	await fireEvent.click(button('Keep it'));
+	await fireEvent.click(button('Submit anyway'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.getByText(/Could not upload the recording/)).toBeInTheDocument();
+	await fireEvent.click(button('Redo'));
+	expect(confirmBox()).toBeInTheDocument();
+	expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+	await fireEvent.click(button('Discard'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:take');
+	expect(screen.queryByText(/Could not upload the recording/)).toBeNull();
+});
+
+test('the countdown cancels at once: there is nothing to lose yet', async () => {
+	render(Page);
+	await fireEvent.click(await screen.findByRole('button', { name: 'Start recording' }));
+	await fireEvent.click(button('Cancel'));
+	expect(confirmBox()).toBeNull();
+	expect(button('Start recording')).toBeInTheDocument();
+});
+
+// Leaving with an unsent take
+
+test('leaving with an unsent take asks first; Discard then leaves', async () => {
+	render(Page);
+	await screen.findByRole('button', { name: 'Start recording' });
+	expect(await navigate('/')).toBe(false); // no take yet
+	expect(unload()).toBe(false);
+
+	await take(30);
+	expect(unload()).toBe(true);
+	expect(await navigate('/')).toBe(true);
+	expect(confirmBox()).toBeInTheDocument();
+	expect(button('Discard')).toHaveFocus();
+	await fireEvent.click(button('Keep it'));
+	expect(confirmBox()).toBeNull();
+	expect(button('Submit')).toBeInTheDocument();
+	expect(goto).not.toHaveBeenCalled();
+
+	expect(await navigate('/history?x=1')).toBe(true);
+	await fireEvent.click(button('Discard'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(goto).toHaveBeenCalledExactlyOnceWith('/history?x=1');
+	expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:take');
+	expect(streams).toHaveLength(1); // the mic is not reopened on the way out
+	expect(await navigate('/history?x=1')).toBe(false);
+	expect(unload()).toBe(false);
+});
+
+test('the guards hold while recording and after a failed upload, and lift once the upload starts', async () => {
+	uploadReplies.push(() => json({ error: 'internal' }, 500));
+	let release!: () => void;
+	render(Page);
+	await startRecording();
+	expect(unload()).toBe(true);
+	expect(await navigate('/')).toBe(true);
+	expect(FakeMediaRecorder.instances[0].state).toBe('recording');
+	await key('Escape');
+	await fireEvent.click(button('Stop'));
+	await vi.advanceTimersByTimeAsync(0);
+	await fireEvent.click(button('Submit anyway'));
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.getByText(/Could not upload the recording/)).toBeInTheDocument();
+	expect(unload()).toBe(true);
+	expect(await navigate('/')).toBe(true);
+	await key('Escape');
+
+	// The retry's reply is held, so the page sits in uploading.
+	const held = new Promise<void>((r) => (release = r));
+	fetch.mockImplementationOnce(async () => {
+		await held;
+		return json({ id: 42 }, 201);
+	});
+	await fireEvent.click(button('Try again'));
+	expect(screen.getByText('Uploading…')).toBeInTheDocument();
+	expect(unload()).toBe(false);
+	expect(await navigate('/')).toBe(false);
+	release();
+	await vi.advanceTimersByTimeAsync(0);
+	expect(goto).toHaveBeenCalledWith('/sessions/42');
+});
+
+test('a recorder that throws on start goes back to ready and says so', async () => {
+	FakeMediaRecorder.startThrows = true;
+	render(Page);
+	await startRecordingRaw();
+	expect(screen.queryByText('Recording')).toBeNull();
+	expect(screen.getByText('The recording could not start.')).toBeInTheDocument();
+	expect(button('Start recording')).toBeInTheDocument();
+	expect(unload()).toBe(false);
+	FakeMediaRecorder.startThrows = false;
+	await vi.advanceTimersByTimeAsync(0);
+	await startRecording();
 });
 
 // Prep

@@ -1,13 +1,15 @@
 <script lang="ts">
 	// The daily flow: optional prep → 3-2-1 → record → review → upload.
 	// flow.ts holds the rules; dispatch() runs the side effects of each phase
-	// change, and this page owns the recorder's lifecycle.
-	import { goto } from '$app/navigation';
+	// change, and this page owns the recorder's lifecycle. An unsent take is
+	// only ever dropped through the inline "Discard this take?" confirm.
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, getSession, getSettings, getToday, uploadSession } from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
 	import { createHealth, NETWORK_ERROR } from '#lib/health.svelte.ts';
 	import {
+		hasTake,
 		initial,
 		keyEvent,
 		next,
@@ -31,6 +33,7 @@
 		[MIC_ENDED]: 'The microphone stopped.'
 	};
 	const MIC_STOPPED_TAKE = 'The microphone stopped during the recording.';
+	const START_FAILED = 'The recording could not start.';
 
 	const params = page.url.searchParams;
 	const withPrep = params.get('prep') === '1';
@@ -52,6 +55,9 @@
 	let notice = $state<string | null>(null);
 	/** True while a take cut short by the microphone is being collected. */
 	let losing = false;
+	/** Where a navigation held by the discard confirm was going. */
+	let leaveTo: URL | null = null;
+	let main = $state<HTMLElement | null>(null);
 
 	/** The finished take; kept through a failed upload so it can be sent again. */
 	let blob: Blob | null = null;
@@ -130,12 +136,14 @@
 		// already under way is never stopped by a health change.
 		if (e.type === 'SPEAK' && (recorder.mic !== 'ready' || !health.canRecord)) return;
 		if (e.type === 'PREP' && !health.canRecord) return;
-		if (e.type === 'SPEAK' || e.type === 'PREP' || e.type === 'REDO') notice = null;
+		if (e.type === 'SPEAK' || e.type === 'PREP') notice = null;
 		const prev = flow.phase;
 		const s = next(flow, e, limits);
 		if (s === flow) return;
 		flow = s;
 		const now = s.phase;
+		const leaving = e.type === 'DISCARD' ? leaveTo : null;
+		if (s.confirm === null) leaveTo = null;
 
 		// Prep that runs out while recording is off goes back to ready.
 		if (now === 'countdown' && prev === 'prep' && !health.canRecord) {
@@ -152,7 +160,16 @@
 				flow = initial(limits, false);
 				return;
 			}
-			recorder.start();
+			try {
+				recorder.start();
+			} catch {
+				// Reset the recorder so the next attempt starts clean.
+				notice = START_FAILED;
+				flow = initial(limits, false);
+				recorder.close();
+				recorder.open();
+				return;
+			}
 		}
 
 		// STOP, or a TICK that reached max. (MIC_LOST collects its own take.)
@@ -167,14 +184,38 @@
 			});
 		}
 
-		if (e.type === 'REDO') {
+		// The take is thrown away: Cancel in the countdown, or Discard in the confirm.
+		if ((e.type === 'REDO' || e.type === 'DISCARD') && now === 'ready') {
+			notice = null;
 			dropTake();
-			// Release the mic, then take it again for the next attempt.
+			// Release the mic, then take it again for the next attempt, unless leaving.
 			recorder.close();
-			recorder.open();
+			if (leaving !== null) leave(leaving);
+			else recorder.open();
 		}
 
 		if (now === 'uploading' && prev !== 'uploading') upload();
+	}
+
+	function leave(url: URL) {
+		if (url.origin === location.origin) goto(url.pathname + url.search + url.hash);
+		else location.href = url.href;
+	}
+
+	// Leaving with an unsent take asks first, in the page. A tab close or reload
+	// can only get the browser's own prompt (onbeforeunload below).
+	beforeNavigate((nav) => {
+		if (nav.type === 'leave' || flow === null || !hasTake(flow.phase)) return;
+		nav.cancel();
+		const to = nav.to?.url ?? null;
+		dispatch({ type: 'LEAVE' });
+		leaveTo = to;
+	});
+
+	function onbeforeunload(e: BeforeUnloadEvent) {
+		if (flow === null || !hasTake(flow.phase)) return;
+		e.preventDefault();
+		e.returnValue = '';
 	}
 
 	/** The input ended by itself. During a take, keep what came through. */
@@ -257,13 +298,31 @@
 	function onkeydown(e: KeyboardEvent) {
 		recorder.resume();
 		if (flow === null || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-		const ev = keyEvent(flow.phase, e.key, e.target);
+		const ev = keyEvent(flow.phase, e.key, e.target, flow.confirm !== null);
 		if (ev === null) return;
 		e.preventDefault();
 		dispatch(ev);
 	}
 
 	const phase = $derived(flow?.phase ?? null);
+	const confirm = $derived(flow?.confirm ?? null);
+
+	// The confirm takes focus when it opens. Cancelled, focus goes back to Redo,
+	// or to the link the speaker was leaving by.
+	let lastConfirm: typeof confirm = null;
+	$effect(() => {
+		const c = confirm;
+		const p = phase; // the confirm's buttons remount when the phase changes under it
+		void p;
+		const was = lastConfirm;
+		lastConfirm = c;
+		if (main === null) return;
+		let target: HTMLElement | null = null;
+		if (c !== null) target = main.querySelector('[data-focus="discard"]');
+		else if (was !== null && flow !== null && hasTake(flow.phase))
+			target = main.querySelector(was === 'leave' ? '.back a' : '[data-focus="redo"]');
+		if (target !== null && document.activeElement !== target) target.focus();
+	});
 	const micReady = $derived(recorder.mic === 'ready');
 	const canStart = $derived(micReady && health.canRecord);
 	/** The health panel shows only before a take starts. */
@@ -276,13 +335,37 @@
 	);
 </script>
 
-<svelte:window {onkeydown} {onclick} />
+<svelte:window {onkeydown} {onclick} {onbeforeunload} />
+
+{#snippet redo()}
+	<Button
+		variant="quiet"
+		class="redo"
+		data-focus="redo"
+		aria-keyshortcuts="R"
+		onclick={() => dispatch({ type: 'REDO' })}
+		><span class="redo-word">Redo</span> <kbd aria-hidden="true">R</kbd></Button
+	>
+{/snippet}
+
+{#snippet discardConfirm()}
+	<div class="confirm" role="group" aria-labelledby="discard-q">
+		<p id="discard-q" class="confirm-q">Discard this take?</p>
+		<div class="actions">
+			<Button variant="primary" data-focus="discard" onclick={() => dispatch({ type: 'DISCARD' })}
+				>Discard</Button
+			>
+			<Button variant="quiet" onclick={() => dispatch({ type: 'KEEP' })}>Keep it</Button>
+		</div>
+		<p class="hint"><kbd>R</kbd> to discard, <kbd>Esc</kbd> to keep it</p>
+	</div>
+{/snippet}
 
 <svelte:head>
 	<title>Record · Diction Diary</title>
 </svelte:head>
 
-<main class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16">
+<main class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16" bind:this={main}>
 	<p class="back"><a href="/">Back to today</a></p>
 
 	{#if limits === null || flow === null}
@@ -383,13 +466,15 @@
 					<p class="live" class:still={motion.reduced}>
 						<span class="rec" aria-hidden="true"></span>Recording
 					</p>
-					<div class="actions">
-						<Button variant="primary" onclick={() => dispatch({ type: 'STOP' })}>Stop</Button>
-						<Button variant="quiet" onclick={() => dispatch({ type: 'REDO' })}
-							>Redo <kbd>R</kbd></Button
-						>
-					</div>
-					<p class="hint"><kbd>Space</kbd> to stop</p>
+					{#if confirm !== null}
+						{@render discardConfirm()}
+					{:else}
+						<div class="actions">
+							<Button variant="primary" onclick={() => dispatch({ type: 'STOP' })}>Stop</Button>
+							{@render redo()}
+						</div>
+						<p class="hint"><kbd>Space</kbd> to stop</p>
+					{/if}
 				{:else}
 					<div class="actions">
 						<Button
@@ -415,7 +500,9 @@
 					<audio controls src={audioUrl} aria-label="Your recording"></audio>
 				{/if}
 
-				{#if phase === 'short'}
+				{#if confirm !== null}
+					{@render discardConfirm()}
+				{:else if phase === 'short'}
 					<p class="note">
 						This take is {mmss(flow.elapsed)}, under {mmss(limits.short_warning_seconds)}.
 					</p>
@@ -423,16 +510,12 @@
 						<Button variant="primary" onclick={() => dispatch({ type: 'SUBMIT_ANYWAY' })}
 							>Submit anyway</Button
 						>
-						<Button variant="quiet" onclick={() => dispatch({ type: 'REDO' })}
-							>Redo <kbd>R</kbd></Button
-						>
+						{@render redo()}
 					</div>
 				{:else if phase === 'review'}
 					<div class="actions">
 						<Button variant="primary" onclick={() => dispatch({ type: 'SUBMIT' })}>Submit</Button>
-						<Button variant="quiet" onclick={() => dispatch({ type: 'REDO' })}
-							>Redo <kbd>R</kbd></Button
-						>
+						{@render redo()}
 					</div>
 					<p class="hint"><kbd>Enter</kbd> to submit</p>
 				{:else if phase === 'uploading'}
@@ -446,7 +529,9 @@
 					<div class="actions">
 						<Button variant="primary" onclick={() => dispatch({ type: 'SUBMIT' })}>Try again</Button
 						>
-						<Button variant="quiet" onclick={() => dispatch({ type: 'REDO' })}>Redo</Button>
+						<Button variant="quiet" data-focus="redo" onclick={() => dispatch({ type: 'REDO' })}
+							>Redo</Button
+						>
 					</div>
 				{/if}
 			{/if}
@@ -608,6 +693,31 @@
 		justify-content: center;
 		align-items: center;
 		gap: var(--space-3) var(--space-5);
+	}
+	/* The underline belongs to the word: a quiet button's own underline would run
+	   under the kbd chip too, since a flex item inherits it. */
+	.actions :global(.btn.redo) {
+		text-decoration: none;
+	}
+	.redo-word {
+		text-decoration: underline;
+		text-decoration-color: var(--border);
+		text-underline-offset: 0.25em;
+		transition: text-decoration-color var(--dur-1) var(--ease-out);
+	}
+	:global(.btn.redo:hover:not(:disabled)) .redo-word {
+		text-decoration-color: var(--ink);
+	}
+	/* The confirm stands in the actions' place, in the same quiet type. */
+	.confirm {
+		display: grid;
+		justify-items: center;
+		gap: var(--space-3);
+	}
+	.confirm-q {
+		margin: 0;
+		font-weight: 600;
+		color: var(--ink);
 	}
 	.hint {
 		margin: 0;

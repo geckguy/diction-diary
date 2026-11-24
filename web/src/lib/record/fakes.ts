@@ -31,6 +31,8 @@ export class FakeMediaRecorder {
 	static instances: FakeMediaRecorder[] = [];
 	/** What a take holds; '' gives an empty take. */
 	static bytes = 'take-bytes';
+	/** Makes start() throw, as a recorder that can't use the stream does. */
+	static startThrows = false;
 	static isTypeSupported(t: string) {
 		return FakeMediaRecorder.supported.includes(t);
 	}
@@ -58,6 +60,7 @@ export class FakeMediaRecorder {
 		if (this.state === 'recording') this.stop();
 	}
 	start() {
+		if (FakeMediaRecorder.startThrows) throw new DOMException('no', 'NotSupportedError');
 		this.state = 'recording';
 	}
 	stop() {
@@ -75,6 +78,7 @@ export class FakeMediaRecorder {
 		FakeMediaRecorder.reportType = null;
 		FakeMediaRecorder.instances = [];
 		FakeMediaRecorder.bytes = 'take-bytes';
+		FakeMediaRecorder.startThrows = false;
 	}
 }
 
