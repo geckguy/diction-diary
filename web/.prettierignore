@@ -7,3 +7,7 @@ bun.lockb
 
 # Miscellaneous
 /static/
+
+# Playwright output (make e2e)
+/test-results/
+/playwright-report/

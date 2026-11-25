@@ -4,7 +4,7 @@
 # e.g. make dev SERVE_ARGS="--dev-fakes --config /tmp/dd/config.toml"
 SERVE_ARGS ?=
 
-.PHONY: setup dev build test lint
+.PHONY: setup dev build test lint e2e
 
 setup:
 	uv sync
@@ -30,3 +30,8 @@ lint:
 	uv run ruff format --check
 	pnpm --dir web run check
 	pnpm --dir web run lint
+
+# The Playwright end-to-end test: builds the app, serves it with --dev-fakes from a
+# temp data_dir, and drives the installed Google Chrome. Not part of `make test`.
+e2e:
+	pnpm --dir web exec playwright test
