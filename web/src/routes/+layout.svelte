@@ -45,8 +45,10 @@
 		class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-3 border-b border-line px-4 py-4 sm:px-8 lg:px-16"
 	>
 		<p class="m-0 font-display text-step-1">Diction Diary</p>
+		<!-- From sm up the links hold one row. Where wordmark, links and toggle don't
+		     all fit (about 640–820px) the toggle wraps under them instead. -->
 		<nav aria-label="Main" class="w-full sm:w-auto sm:flex-1">
-			<ul class="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0">
+			<ul class="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 sm:flex-nowrap">
 				{#each links as link (link.href)}
 					<li>
 						<a
