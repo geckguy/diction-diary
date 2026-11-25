@@ -157,11 +157,12 @@
 	});
 	$effect(() => gens.stop);
 
-	const COLUMNS: { key: Sort | null; label: string; num?: boolean }[] = [
+	/** `wide`: shown only from 900 px, so every metric column fits at tablet width. */
+	const COLUMNS: { key: Sort | null; label: string; num?: boolean; wide?: boolean }[] = [
 		{ key: 'date', label: 'Date' },
 		{ key: null, label: 'Topic' },
-		{ key: null, label: 'Format' },
-		{ key: null, label: 'Attempt' },
+		{ key: null, label: 'Format', wide: true },
+		{ key: null, label: 'Attempt', wide: true },
 		{ key: 'duration', label: 'Duration', num: true },
 		{ key: 'wpm', label: 'WPM', num: true },
 		{ key: 'fillers', label: 'Fillers/min', num: true },
@@ -298,6 +299,7 @@
 								<th
 									scope="col"
 									class:num={c.num}
+									class:wide={c.wide}
 									aria-sort={active
 										? query.order === 'asc'
 											? 'ascending'
@@ -337,8 +339,8 @@
 										>
 									{/if}
 								</td>
-								<td class="nowrap">{s.topic ? words(s.topic.format) : ''}</td>
-								<td class="nowrap">{attempt(s.attempt)}</td>
+								<td class="nowrap wide">{s.topic ? words(s.topic.format) : ''}</td>
+								<td class="nowrap wide">{attempt(s.attempt)}</td>
 								<td class="num"
 									>{#if s.duration_s !== null}{mmss(s.duration_s)}{:else}{@render none()}{/if}</td
 								>
@@ -520,6 +522,19 @@
 	}
 	.topic a.gone {
 		color: var(--ink-3);
+	}
+	/* Below 900 px Format and Attempt leave (and leave the accessibility tree), and
+	   cells tighten, so every metric column fits beside the topic at 768 px. */
+	@media (max-width: 899.98px) {
+		.wide {
+			display: none;
+		}
+		th {
+			padding-right: var(--space-3);
+		}
+		td {
+			padding-right: var(--space-3);
+		}
 	}
 	/* Phone width: two even columns, so the fields line up instead of ragging. */
 	@media (max-width: 760px) {

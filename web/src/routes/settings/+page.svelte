@@ -152,6 +152,9 @@
 			return;
 		}
 
+		// Disabling the fields drops focus to the body; it goes back once the save settles.
+		const had = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		let refocus = true;
 		saving = true;
 		try {
 			baseline(await putSettings(patch));
@@ -159,12 +162,14 @@
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 400 && isKey(err.field)) {
 				errors = { [err.field]: REFUSED[err.field] };
+				refocus = false; // the refused field takes the focus instead
 				focus(err.field);
 			} else {
 				saveError = why(err, 'save your settings');
 			}
 		} finally {
 			saving = false;
+			if (refocus && had !== null) tick().then(() => had.focus());
 		}
 	}
 
