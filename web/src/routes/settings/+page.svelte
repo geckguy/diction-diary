@@ -8,6 +8,7 @@
 		type SettingsResponse
 	} from '#lib/api.ts';
 	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { words } from '#lib/labels.ts';
 	import { generations } from '#lib/today/latest.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -216,7 +217,7 @@
 							aria-invalid={errors.model !== undefined}
 							aria-describedby={described('model', 'coach-hint')}
 						>
-							{#each data.choices.model as m (m)}<option value={m}>{m}</option>{/each}
+							{#each data.choices.model as m (m)}<option value={m}>{words(m)}</option>{/each}
 						</select>
 						{@render fieldError('model')}
 					</div>
@@ -230,7 +231,7 @@
 							aria-invalid={errors.effort !== undefined}
 							aria-describedby={described('effort', 'coach-hint')}
 						>
-							{#each data.choices.effort as m (m)}<option value={m}>{m}</option>{/each}
+							{#each data.choices.effort as m (m)}<option value={m}>{words(m)}</option>{/each}
 						</select>
 						{@render fieldError('effort')}
 					</div>

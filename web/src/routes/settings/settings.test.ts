@@ -50,12 +50,12 @@ test('renders current values and choices', async () => {
 	const model = await screen.findByLabelText('Model');
 	expect(model).toHaveValue('opus');
 	expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
-		'opus',
-		'sonnet',
-		'haiku',
-		'low',
-		'medium',
-		'high'
+		'Opus',
+		'Sonnet',
+		'Haiku',
+		'Low',
+		'Medium',
+		'High'
 	]);
 	expect(screen.getByLabelText('Effort')).toHaveValue('medium');
 	expect(screen.getByLabelText('Prep, in minutes')).toHaveValue('5');
