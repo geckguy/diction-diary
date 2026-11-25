@@ -1,7 +1,559 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import {
+		listSessions,
+		type SessionList,
+		type SessionListItem,
+		type SessionQuery,
+		type SessionStatus
+	} from '#lib/api.ts';
+	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { STATUS } from '#lib/status.ts';
+	import { generations } from '#lib/today/latest.ts';
+	import Button from '#lib/ui/Button.svelte';
+	import Icon from '#lib/ui/Icon.svelte';
+	import Tag from '#lib/ui/Tag.svelte';
+	import { mmss } from '#lib/ui/kinds.ts';
+
+	const PER_PAGE = 25;
+
+	// The topic bank's formats and domains (diction_diary/topics/bank.py). No
+	// endpoint lists them, and the backend refuses any other value.
+	const FORMATS = ['opinion', 'story', 'explain', 'describe', 'argue', 'compare', 'hypothetical'];
+	const DOMAINS = [
+		'philosophy',
+		'sports',
+		'technology',
+		'science',
+		'history',
+		'food',
+		'travel',
+		'arts_culture',
+		'music',
+		'business_economics',
+		'psychology',
+		'nature_environment',
+		'everyday_life',
+		'society',
+		'language'
+	];
+	const STATUSES = Object.keys(STATUS) as SessionStatus[];
+	type Sort = NonNullable<SessionQuery['sort']>;
+	const SORTS: Sort[] = ['date', 'duration', 'wpm', 'fillers', 'score'];
+
+	/** Everything the URL can hold. Filters are '' when unset. */
+	type Query = {
+		from: string;
+		to: string;
+		format: string;
+		domain: string;
+		status: string;
+		sort: Sort;
+		order: 'asc' | 'desc';
+		page: number;
+	};
+	const FILTERS = ['from', 'to', 'format', 'domain', 'status'] as const;
+
+	const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+	const validDate = (v: string) => ISO_DATE.test(v) && !Number.isNaN(Date.parse(v));
+
+	/** The URL's query, keeping only values the backend accepts, so a stale or
+	 * hand-edited link never turns into a 400. */
+	function parse(p: Pick<URLSearchParams, 'get'>): Query {
+		const pick = (name: string, ok: (v: string) => boolean) => {
+			const v = p.get(name) ?? '';
+			return ok(v) ? v : '';
+		};
+		const n = Number(p.get('page'));
+		return {
+			from: pick('from', validDate),
+			to: pick('to', validDate),
+			format: pick('format', (v) => FORMATS.includes(v)),
+			domain: pick('domain', (v) => DOMAINS.includes(v)),
+			status: pick('status', (v) => (STATUSES as string[]).includes(v)),
+			sort: (SORTS as string[]).includes(p.get('sort') ?? '') ? (p.get('sort') as Sort) : 'date',
+			order: p.get('order') === 'asc' ? 'asc' : 'desc',
+			page: Number.isInteger(n) && n > 1 ? n : 1
+		};
+	}
+
+	/** The canonical query string: empty filters and defaults left out. */
+	function serialize(q: Query): string {
+		const out = new URLSearchParams();
+		for (const f of FILTERS) if (q[f] !== '') out.set(f, q[f]);
+		if (q.sort !== 'date') out.set('sort', q.sort);
+		if (q.order !== 'desc') out.set('order', q.order);
+		if (q.page !== 1) out.set('page', String(q.page));
+		return out.toString();
+	}
+
+	let query = $state<Query>(parse(page.url.searchParams));
+	const search = $derived(serialize(query));
+	const filtered = $derived(FILTERS.some((f) => query[f] !== ''));
+
+	// A link to /history (the nav, back and forward) changes the URL under the page.
+	$effect(() => {
+		const next = parse(page.url.searchParams);
+		if (serialize(next) !== untrack(() => search)) query = next;
+	});
+
+	/** Change the query and write it to the URL. A filter or sort change goes back to page 1. */
+	function update(patch: Partial<Query>) {
+		query = { ...query, page: 1, ...patch };
+		goto(search ? `/history?${search}` : '/history', {
+			replace: true,
+			reset: false
+		});
+	}
+
+	let list = $state<SessionList | null>(null);
+	let loading = $state(false);
+	let error = $state<string | null>(null);
+	const gens = generations();
+
+	async function load(q: Query) {
+		const current = gens.next();
+		loading = true;
+		error = null;
+		try {
+			const next = await listSessions({
+				from: q.from,
+				to: q.to,
+				format: q.format,
+				domain: q.domain,
+				status: q.status as SessionStatus,
+				sort: q.sort,
+				order: q.order,
+				page: q.page,
+				per_page: PER_PAGE
+			});
+			if (current()) list = next;
+		} catch (e) {
+			if (current())
+				error =
+					message(e) === NETWORK_ERROR
+						? 'Could not reach the server.'
+						: 'Could not load your sessions.';
+		} finally {
+			if (current()) loading = false;
+		}
+	}
+
+	// Keyed on the canonical string, so the URL echoing a write back is no new request.
+	$effect(() => {
+		search;
+		untrack(() => load(query));
+	});
+	$effect(() => gens.stop);
+
+	const COLUMNS: { key: Sort | null; label: string; num?: boolean }[] = [
+		{ key: 'date', label: 'Date' },
+		{ key: null, label: 'Topic' },
+		{ key: null, label: 'Format' },
+		{ key: null, label: 'Attempt' },
+		{ key: 'duration', label: 'Duration', num: true },
+		{ key: 'wpm', label: 'WPM', num: true },
+		{ key: 'fillers', label: 'Fillers/min', num: true },
+		{ key: 'score', label: 'Score', num: true },
+		{ key: null, label: 'Status' }
+	];
+
+	/** A new column sorts high to low first; the current one flips. */
+	function sortBy(key: Sort) {
+		if (query.sort === key) update({ order: query.order === 'desc' ? 'asc' : 'desc' });
+		else update({ sort: key, order: 'desc' });
+	}
+
+	const words = (v: string) => {
+		const s = v.replaceAll('_', ' ');
+		return s.charAt(0).toUpperCase() + s.slice(1);
+	};
+	/** Domains whose underscore joins two subjects. */
+	const DOMAIN_LABEL: Record<string, string> = {
+		arts_culture: 'Arts and culture',
+		business_economics: 'Business and economics',
+		nature_environment: 'Nature and environment'
+	};
+	const domainLabel = (d: string) => DOMAIN_LABEL[d] ?? words(d);
+	const STATUS_LABEL = (s: string) => STATUS[s as SessionStatus].label;
+
+	/** "24 Nov 2026", read as a local date (a bare ISO date parses as UTC). */
+	function day(iso: string): string {
+		const [y, m, d] = iso.split('-').map(Number);
+		return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric'
+		});
+	}
+	const attempt = (n: number) => (n <= 1 ? 'First' : n === 2 ? 'Retry' : `Retry ${n - 1}`);
+
+	function open(item: SessionListItem) {
+		goto(`/sessions/${item.id}`);
+	}
+	/** Whether the event came through the row's own link, which navigates by itself. */
+	const viaLink = (e: Event) => e.target instanceof Element && e.target.closest('a') !== null;
+
+	function onrowclick(e: MouseEvent, item: SessionListItem) {
+		if (viaLink(e)) return;
+		open(item);
+	}
+	function onrowkey(e: KeyboardEvent, item: SessionListItem) {
+		if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+		if (viaLink(e)) return;
+		e.preventDefault();
+		open(item);
+	}
+
+	const range = $derived.by(() => {
+		if (list === null || list.items.length === 0) return null;
+		const start = (list.page - 1) * list.per_page + 1;
+		return { start, end: start + list.items.length - 1 };
+	});
+	const lastPage = $derived(list === null ? 1 : Math.max(1, Math.ceil(list.total / list.per_page)));
+</script>
+
 <svelte:head>
 	<title>History · Diction Diary</title>
 </svelte:head>
 
+{#snippet none()}<span aria-hidden="true">–</span><span class="sr-only">none</span>{/snippet}
+
 <main class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16">
-	<h1 class="mt-12 mb-3 font-display text-step-5 leading-tight">History</h1>
+	<h1 class="mt-12 mb-8 font-display text-step-5 leading-tight">History</h1>
+
+	{#if list === null}
+		{#if error !== null}
+			<p class="notice">{error}</p>
+			<Button onclick={() => load(query)}>Try again</Button>
+		{:else}
+			<p class="text-ink-2">Loading your sessions…</p>
+		{/if}
+	{:else if list.total === 0 && !filtered}
+		<p class="teach">No sessions yet. Your first one will appear here.</p>
+	{:else}
+		<form class="filters" aria-label="Filters" onsubmit={(e) => e.preventDefault()}>
+			<label>
+				<span>From</span>
+				<input
+					type="date"
+					value={query.from}
+					max={query.to || undefined}
+					onchange={(e) => update({ from: e.currentTarget.value })}
+				/>
+			</label>
+			<label>
+				<span>To</span>
+				<input
+					type="date"
+					value={query.to}
+					min={query.from || undefined}
+					onchange={(e) => update({ to: e.currentTarget.value })}
+				/>
+			</label>
+			<label>
+				<span>Format</span>
+				<select value={query.format} onchange={(e) => update({ format: e.currentTarget.value })}>
+					<option value="">Any format</option>
+					{#each FORMATS as f (f)}<option value={f}>{words(f)}</option>{/each}
+				</select>
+			</label>
+			<label>
+				<span>Domain</span>
+				<select value={query.domain} onchange={(e) => update({ domain: e.currentTarget.value })}>
+					<option value="">Any domain</option>
+					{#each DOMAINS as d (d)}<option value={d}>{domainLabel(d)}</option>{/each}
+				</select>
+			</label>
+			<label>
+				<span>Status</span>
+				<select value={query.status} onchange={(e) => update({ status: e.currentTarget.value })}>
+					<option value="">Any status</option>
+					{#each STATUSES as s (s)}<option value={s}>{STATUS_LABEL(s)}</option>{/each}
+				</select>
+			</label>
+			{#if filtered}
+				<Button
+					variant="quiet"
+					onclick={() => update({ from: '', to: '', format: '', domain: '', status: '' })}
+					>Clear filters</Button
+				>
+			{/if}
+		</form>
+
+		{#if error !== null}
+			<div class="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+				<p class="notice m-0">{error}</p>
+				<Button onclick={() => load(query)}>Try again</Button>
+			</div>
+		{/if}
+
+		{#if list.items.length === 0}
+			{#if list.total === 0}
+				<p class="teach">No sessions match these filters.</p>
+			{:else}
+				<p class="teach">This page is past the last session.</p>
+				<Button onclick={() => update({ page: 1 })}>Go to the first page</Button>
+			{/if}
+		{:else}
+			<!-- Scrolls sideways on narrow windows; focusable so keys can scroll it too. -->
+			<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+			<div class="scroll" role="region" aria-label="Sessions" tabindex="0">
+				<table aria-busy={loading}>
+					<thead>
+						<tr>
+							{#each COLUMNS as c (c.label)}
+								{@const active = c.key !== null && query.sort === c.key}
+								<th
+									scope="col"
+									class:num={c.num}
+									aria-sort={active
+										? query.order === 'asc'
+											? 'ascending'
+											: 'descending'
+										: undefined}
+								>
+									{#if c.key !== null}
+										{@const key = c.key}
+										<button type="button" class="sort" onclick={() => sortBy(key)}
+											>{c.label}{#if active}<Icon
+													name="arrow"
+													class={query.order === 'asc' ? 'up' : 'down'}
+												/>{/if}</button
+										>
+									{:else}
+										{c.label}
+									{/if}
+								</th>
+							{/each}
+						</tr>
+					</thead>
+					<tbody>
+						{#each list.items as s (s.id)}
+							<!-- The row opens the session; its topic is also a real link (for a
+							     new tab), kept out of the tab order so each row is one stop. -->
+							<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+							<tr tabindex="0" onclick={(e) => onrowclick(e, s)} onkeydown={(e) => onrowkey(e, s)}>
+								<td class="nowrap"><time datetime={s.date}>{day(s.date)}</time></td>
+								<td class="topic">
+									{#if s.topic}
+										<a href="/sessions/{s.id}" tabindex="-1" title={s.topic.prompt}
+											>{s.topic.prompt}</a
+										>
+									{:else}
+										<a href="/sessions/{s.id}" tabindex="-1" class="gone"
+											>Topic no longer in the bank</a
+										>
+									{/if}
+								</td>
+								<td class="nowrap">{s.topic ? words(s.topic.format) : ''}</td>
+								<td class="nowrap">{attempt(s.attempt)}</td>
+								<td class="num"
+									>{#if s.duration_s !== null}{mmss(s.duration_s)}{:else}{@render none()}{/if}</td
+								>
+								<td class="num"
+									>{#if s.wpm !== null}{Math.round(s.wpm)}{:else}{@render none()}{/if}</td
+								>
+								<td class="num"
+									>{#if s.fillers_per_min !== null}{s.fillers_per_min.toFixed(
+											1
+										)}{:else}{@render none()}{/if}</td
+								>
+								<td class="num"
+									>{#if s.rubric_mean !== null}{s.rubric_mean.toFixed(
+											1
+										)}{:else}{@render none()}{/if}</td
+								>
+								<td><Tag tone={STATUS[s.status].tone}>{STATUS[s.status].label}</Tag></td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+
+		{#if range !== null}
+			<nav class="pages" aria-label="Pages">
+				<Button disabled={query.page <= 1} onclick={() => update({ page: query.page - 1 })}
+					>Previous</Button
+				>
+				<p class="m-0" aria-live="polite">{range.start}–{range.end} of {list.total}</p>
+				<Button disabled={query.page >= lastPage} onclick={() => update({ page: query.page + 1 })}
+					>Next</Button
+				>
+			</nav>
+		{/if}
+	{/if}
 </main>
+
+<style>
+	.notice {
+		margin-bottom: var(--space-4);
+		padding-left: var(--space-4);
+		border-left: 2px solid var(--accent);
+	}
+	.teach {
+		max-width: var(--measure);
+		color: var(--ink-2);
+	}
+	.filters {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: var(--space-4) var(--space-5);
+		margin-bottom: var(--space-6);
+	}
+	.filters label {
+		display: grid;
+		gap: var(--space-1);
+	}
+	.filters label > span {
+		font: 600 var(--step--1) / 1.4 var(--face-serif);
+		color: var(--ink-2);
+	}
+	/* The prep scratchpad's field treatment: Sheet, a Border outline, 8px corners. */
+	input,
+	select {
+		font: 400 var(--step-0) / 1.3 var(--face-serif);
+		color: var(--ink);
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--r-md);
+		padding: var(--space-2) var(--space-3);
+		min-height: 2.6rem;
+		transition: border-color var(--dur-1) var(--ease-out);
+	}
+	input:hover,
+	select:hover {
+		border-color: var(--ink-2);
+	}
+	/* The padding keeps a focused row's outer ring inside the scroll clip. */
+	.scroll {
+		overflow-x: auto;
+		padding: 5px;
+		margin: -5px;
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: var(--step-0);
+	}
+	table[aria-busy='true'] tbody {
+		opacity: 0.6;
+		transition: opacity var(--dur-2) var(--ease-out);
+	}
+	th {
+		text-align: left;
+		font: 600 var(--step--1) / 1.4 var(--face-serif);
+		color: var(--ink-2);
+		padding: 0 var(--space-4) var(--space-2) 0;
+		border-bottom: 1px solid var(--line);
+		white-space: nowrap;
+		vertical-align: bottom;
+	}
+	td {
+		padding: var(--space-3) var(--space-4) var(--space-3) 0;
+		border-bottom: 1px solid var(--line);
+		vertical-align: middle;
+	}
+	th:last-child,
+	td:last-child {
+		padding-right: 0;
+	}
+	.num {
+		text-align: right;
+		font-variant-numeric: tabular-nums lining-nums;
+		white-space: nowrap;
+	}
+	.nowrap {
+		white-space: nowrap;
+	}
+	.sort {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		font: inherit;
+		color: inherit;
+		background: none;
+		border: 0;
+		padding: 0;
+		cursor: pointer;
+		text-decoration: underline;
+		text-decoration-color: transparent;
+		text-underline-offset: 0.25em;
+		transition: text-decoration-color var(--dur-1) var(--ease-out);
+	}
+	.sort:hover {
+		color: var(--ink);
+		text-decoration-color: var(--border);
+	}
+	th[aria-sort] .sort {
+		color: var(--ink);
+	}
+	.sort :global(.up) {
+		transform: rotate(-90deg);
+	}
+	.sort :global(.down) {
+		transform: rotate(90deg);
+	}
+	.num .sort {
+		flex-direction: row-reverse;
+	}
+	tbody tr {
+		cursor: pointer;
+	}
+	tbody tr:hover td {
+		background: var(--surface);
+	}
+	tbody tr:focus-visible {
+		outline: 2px solid var(--ink);
+		/* Outside the row: the first cell has no left padding to sit inside. */
+		outline-offset: 3px;
+	}
+	.topic {
+		max-width: 22rem;
+	}
+	.topic a {
+		display: block;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+		color: var(--ink);
+		text-decoration: none;
+	}
+	tbody tr:hover .topic a {
+		text-decoration: underline;
+		text-decoration-color: var(--border);
+		text-underline-offset: 0.25em;
+	}
+	.topic a.gone {
+		color: var(--ink-3);
+	}
+	/* Phone width: two even columns, so the fields line up instead of ragging. */
+	@media (max-width: 760px) {
+		.filters {
+			display: grid;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			gap: var(--space-4);
+		}
+		.filters input,
+		.filters select {
+			width: 100%;
+			min-width: 0;
+		}
+		.topic {
+			max-width: 14rem;
+		}
+	}
+	.pages {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-3) var(--space-5);
+		margin-top: var(--space-6);
+		font-variant-numeric: tabular-nums lining-nums;
+		color: var(--ink-2);
+	}
+</style>

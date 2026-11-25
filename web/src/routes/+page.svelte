@@ -6,7 +6,6 @@
 		listSessions,
 		skipToday,
 		type Session,
-		type SessionStatus,
 		type TodayView
 	} from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
@@ -17,6 +16,7 @@
 	import MarginNote from '#lib/ui/MarginNote.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
 	import { mmss } from '#lib/ui/kinds.ts';
+	import { STATUS } from '#lib/status.ts';
 	import { generations } from '#lib/today/latest.ts';
 	import { groupTakes } from '#lib/today/takes.ts';
 
@@ -109,15 +109,6 @@
 		const phrase = FORMAT_PHRASE[format] ?? `${/^[aeiou]/i.test(f) ? 'An' : 'A'} ${f}`;
 		return `${phrase}, on ${DOMAIN_WORDS[domain] ?? domain.replaceAll('_', ' ')}`;
 	}
-
-	const STATUS: Record<SessionStatus, { label: string; tone: 'neutral' | 'ok' | 'fail' }> = {
-		recorded: { label: 'Recorded', tone: 'neutral' },
-		transcribing: { label: 'Transcribing', tone: 'neutral' },
-		analysing: { label: 'Analysing', tone: 'neutral' },
-		done: { label: 'Done', tone: 'ok' },
-		coach_pending: { label: 'Review pending', tone: 'neutral' },
-		failed: { label: 'Failed', tone: 'fail' }
-	};
 
 	function clock(iso: string): string {
 		const t = new Date(iso);
