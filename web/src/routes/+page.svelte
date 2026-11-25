@@ -29,6 +29,8 @@
 	let doneCount = $state<number | null>(null);
 	/** null until settings load, and when they fail: Prep then stays hidden. */
 	let prepSeconds = $state<number | null>(null);
+	/** The recording's bounds in seconds, from settings; null until they load. */
+	let takeLength = $state<{ min: number; max: number } | null>(null);
 	let skipping = $state(false);
 	let skipError = $state<string | null>(null);
 
@@ -53,8 +55,11 @@
 			() => (doneCount = null)
 		);
 		getSettings().then(
-			(s) => (prepSeconds = s.settings.prep_seconds),
-			() => (prepSeconds = null)
+			(s) => {
+				prepSeconds = s.settings.prep_seconds;
+				takeLength = { min: s.settings.min_record_seconds, max: s.settings.max_record_seconds };
+			},
+			() => (prepSeconds = takeLength = null)
 		);
 		return gens.stop;
 	});
@@ -74,7 +79,12 @@
 	}
 
 	const canStart = $derived(health.canRecord && today !== null);
-	const showPanel = $derived(health.report !== null && !health.canRecord);
+	/** A check that recording needs is not passing: Getting ready stands in for the topic. */
+	const gated = $derived(health.report !== null && !health.canRecord);
+	/** The first health answer (or its failure) is in, so the topic never flashes before a gate. */
+	const healthKnown = $derived(health.report !== null || health.error !== null);
+	/** No session yet, done or not: the topic explains what a session gives you. */
+	const firstSession = $derived(doneCount === 0 && today?.sessions_today.length === 0);
 	const takes = $derived(today === null ? [] : groupTakes(today.sessions_today));
 
 	/** "Tuesday 24 November", read as a local date (a bare ISO date parses as UTC). */
@@ -109,6 +119,14 @@
 		const f = format.replaceAll('_', ' ');
 		const phrase = FORMAT_PHRASE[format] ?? `${/^[aeiou]/i.test(f) ? 'An' : 'A'} ${f}`;
 		return `${phrase}, on ${DOMAIN_WORDS[domain] ?? domain.replaceAll('_', ' ')}`;
+	}
+
+	/** "1 to 3 minutes", or "30 seconds to 3 minutes" when a bound is not whole minutes. */
+	function lengthRange({ min, max }: { min: number; max: number }): string {
+		if (min % 60 === 0 && max % 60 === 0) return `${min / 60} to ${max / 60} minutes`;
+		const one = (s: number) =>
+			s % 60 === 0 ? `${s / 60} minute${s === 60 ? '' : 's'}` : `${s} seconds`;
+		return `${one(min)} to ${one(max)}`;
 	}
 
 	function clock(iso: string): string {
@@ -157,24 +175,16 @@
 				</p>
 			{/if}
 
-			{#if showPanel && health.report !== null}
-				<section class="mb-10" aria-labelledby="getting-ready">
-					<h2 id="getting-ready" class="mb-3 font-display text-step-3">Getting ready</h2>
-					<p class="mb-5 text-ink-2">Recording is off until these checks pass.</p>
-					{#if health.modelProgress !== null}
-						<p class="mb-5 grid max-w-prose gap-2">
-							<span>Downloading the speech model: {health.modelProgress}%</span>
-							<progress
-								class="download"
-								max="100"
-								value={health.modelProgress}
-								aria-label="Speech model download"
-							></progress>
-						</p>
-					{/if}
+			{#if gated && health.report !== null}
+				<section aria-labelledby="getting-ready">
+					<h2 id="getting-ready" class="gate-title">Getting ready</h2>
+					<p class="gate-line">
+						Checking ffmpeg, the data folder and the speech model before you record.
+					</p>
 					<HealthPanel
 						report={health.report}
 						modelState={health.modelState}
+						modelProgress={health.modelProgress}
 						onretrymodel={() => health.retryModel()}
 					/>
 					{#if health.modelRetryError !== null && health.modelState === 'error'}
@@ -182,56 +192,67 @@
 							{couldNot(health.modelRetryError, 'restart the model load')}
 						</p>
 					{/if}
+					<div class="mt-8">
+						<Button onclick={() => health.recheck()}>Re-check</Button>
+					</div>
 				</section>
-			{/if}
-
-			{#if health.error !== null || showPanel}
-				<div class="mb-10">
-					<Button onclick={() => health.recheck()}>Re-check</Button>
-				</div>
-			{/if}
-
-			{#if today === null}
-				{#if todayError !== null}
-					<p class="mb-4 border-l-2 border-accent pl-4">
-						{todayError}
-					</p>
-					<Button onclick={loadToday}>Try again</Button>
-				{:else}
-					<p class="text-ink-2">Loading today’s topic…</p>
-				{/if}
 			{:else}
-				<p class="dateline">
-					<time datetime={today.date}>{longDate(today.date)}</time>
-					{#if doneCount !== null}<span>Entry {doneCount + 1}</span>{/if}
-				</p>
-				<h2 class="topic">{today.topic.prompt}</h2>
-				<p class="meta">{meta(today.topic.format, today.topic.domain)}</p>
-
-				{#if today.topic.familiarity === 'new' && today.topic.primer}
-					<div class="primer">
-						<MarginNote lead="New to you">{today.topic.primer}</MarginNote>
+				{#if health.error !== null}
+					<div class="mb-10">
+						<Button onclick={() => health.recheck()}>Re-check</Button>
 					</div>
 				{/if}
 
-				<div class="actions">
-					{#if prepSeconds !== null && prepSeconds > 0}
-						<Button href="/record?prep=1" disabled={!canStart}
-							>Prep first ({mmss(prepSeconds)})</Button
-						>
+				{#if today === null || !healthKnown}
+					{#if todayError !== null}
+						<p class="mb-4 border-l-2 border-accent pl-4">
+							{todayError}
+						</p>
+						<Button onclick={loadToday}>Try again</Button>
+					{:else}
+						<p class="text-ink-2">Loading today’s topic…</p>
 					{/if}
-					<Button variant="primary" href="/record" disabled={!canStart}>Start speaking</Button>
-					<Button variant="quiet" onclick={skip} disabled={skipping}>Skip this topic</Button>
-					{#if canStart}<span class="hint"><kbd>Space</kbd> to start speaking</span>{/if}
-				</div>
-				{#if skipError !== null}
-					<p class="mt-4 border-l-2 border-accent pl-4">{skipError}</p>
-				{/if}
-
-				{#if health.coachWarning}
-					<p class="mt-6 text-step--1 text-ink-2">
-						Reviews will wait until Claude is signed in: run <code>claude auth login</code>.
+				{:else}
+					<p class="dateline">
+						<time datetime={today.date}>{longDate(today.date)}</time>
+						{#if doneCount !== null}<span>Entry {doneCount + 1}</span>{/if}
 					</p>
+					<h2 class="topic">{today.topic.prompt}</h2>
+					<p class="meta">{meta(today.topic.format, today.topic.domain)}</p>
+
+					{#if today.topic.familiarity === 'new' && today.topic.primer}
+						<div class="primer">
+							<MarginNote lead="New to you">{today.topic.primer}</MarginNote>
+						</div>
+					{/if}
+
+					{#if firstSession}
+						<p class="first">
+							Speak on the topic{takeLength === null ? '' : ` for ${lengthRange(takeLength)}`}.
+							Afterwards you get a transcript of what you said, what was measured in it, and notes
+							from a coach that keeps track of your habits from one session to the next.
+						</p>
+					{/if}
+
+					<div class="actions">
+						{#if prepSeconds !== null && prepSeconds > 0}
+							<Button href="/record?prep=1" disabled={!canStart}
+								>Prep first ({mmss(prepSeconds)})</Button
+							>
+						{/if}
+						<Button variant="primary" href="/record" disabled={!canStart}>Start speaking</Button>
+						<Button variant="quiet" onclick={skip} disabled={skipping}>Skip this topic</Button>
+						{#if canStart}<span class="hint"><kbd>Space</kbd> to start speaking</span>{/if}
+					</div>
+					{#if skipError !== null}
+						<p class="mt-4 border-l-2 border-accent pl-4">{skipError}</p>
+					{/if}
+
+					{#if health.coachWarning}
+						<p class="mt-6 text-step--1 text-ink-2">
+							Reviews will wait until Claude is signed in: run <code>claude auth login</code>.
+						</p>
+					{/if}
 				{/if}
 			{/if}
 		</main>
@@ -342,9 +363,19 @@
 		font-size: var(--step--1);
 		color: var(--ink-2);
 	}
-	.download {
-		width: 100%;
-		accent-color: var(--ink);
+	.gate-title {
+		margin: 0 0 var(--space-3);
+		font: 400 var(--step-3) / 1.1 var(--face-display);
+	}
+	.gate-line {
+		margin: 0 0 var(--space-6);
+		max-width: var(--measure);
+		color: var(--ink-2);
+	}
+	.first {
+		margin: var(--space-5) 0 0;
+		max-width: var(--measure);
+		color: var(--ink-2);
 	}
 	.streak {
 		color: var(--ink-2);

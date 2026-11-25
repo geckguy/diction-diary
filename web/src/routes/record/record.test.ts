@@ -759,7 +759,7 @@ test('settings failure shows the error and Try again, with no recording', async 
 test('recording waits for health: Start and Space do nothing until the model is ready', async () => {
 	health = downloading;
 	render(Page);
-	expect(await screen.findByText('downloading 42%')).toBeInTheDocument();
+	expect(await screen.findByText('Downloading the speech model: 42%')).toBeInTheDocument();
 	expect(screen.getByRole('region', { name: 'Health' })).toBeInTheDocument();
 	expect(screen.getByText('Recording is off until these checks pass.')).toBeInTheDocument();
 	expect(button('Start speaking')).toBeDisabled();

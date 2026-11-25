@@ -37,19 +37,23 @@ CLAUDE_INSTALL_FIX = (
     "Install Claude Code (https://docs.claude.com/en/docs/claude-code) "
     "and make sure `claude` is on your PATH."
 )
-CLAUDE_LOGIN_FIX = "Run `claude` once in a terminal to log in, then re-check."
+CLAUDE_LOGIN_FIX = (
+    "Run `claude auth login` in a terminal, then re-check. Opening `claude` on its "
+    "own does not log the CLI in."
+)
 CLAUDE_CHECKING_DETAIL = "checking whether claude is logged in"
 CLAUDE_CHECKING_FIX = (
     f"The Claude login check is in progress (it can take up to {LOGIN_TIMEOUT_S} s). "
     "Re-check in a moment."
 )
 MODEL_FIX = {
-    "checking": "Checking for the transcription model. This takes a moment.",
-    "missing": "The transcription model is not available yet. It downloads on first start.",
-    "downloading": "Wait for the transcription model to finish downloading.",
+    "checking": "Looking for the speech model on this Mac. This takes a moment.",
+    "missing": "The speech model is not on this Mac yet. It downloads on first start.",
+    "downloading": "Wait for the speech model to finish downloading.",
+    "loading": "Loading the speech model into memory. This takes a moment.",
     "error": (
-        "The transcription model failed to load. Check the server log for the "
-        "reason; the next recording retries the load."
+        "The speech model failed to load. Try loading again; the server log has "
+        "the full reason."
     ),
 }
 
@@ -183,7 +187,8 @@ def _transcriber(status: ModelStatus) -> HealthCheck:
         detail = f"downloading {round(status.progress * 100)}%"
     elif status.state == "error" and status.error:
         detail = f"error: {status.error}"
-    ok = status.state in ("ready", "loading")
+    # Recording waits for a loaded model (Decision 2), so "loading" still gates.
+    ok = status.state == "ready"
     return HealthCheck(
         "transcriber_model", ok, detail, None if ok else MODEL_FIX[status.state]
     )

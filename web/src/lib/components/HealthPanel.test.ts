@@ -28,8 +28,8 @@ test('HealthPanel collapses passing checks into one "All good" line', () => {
 		}
 	});
 	expect(screen.getAllByText(/All good/)).toHaveLength(1);
-	expect(screen.getByText(/All good/)).toHaveTextContent('claude_installed');
-	expect(screen.getByText(/All good/)).toHaveTextContent('data_dir');
+	expect(screen.getByText(/All good/)).toHaveTextContent('Claude Code');
+	expect(screen.getByText(/All good/)).toHaveTextContent('data folder');
 	expect(screen.queryByText('/usr/local/bin/claude')).toBeNull();
 });
 

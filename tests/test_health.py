@@ -60,7 +60,7 @@ def test_claude_login_failure_fix_text(tmp_path):
 
     r = check_health(cfg(tmp_path), lambda: READY, which=all_found, run=run, deep=True)
     login = by_name(r, "claude_login")
-    assert not login.ok and "Run `claude` once in a terminal to log in" in login.fix
+    assert not login.ok and "`claude auth login`" in login.fix
 
 
 def test_claude_login_probe_command_and_success(tmp_path):
@@ -108,7 +108,7 @@ def test_claude_login_probe_errors_never_raise(tmp_path):
             cfg(tmp_path), lambda: READY, which=all_found, run=run, deep=True
         )
         login = by_name(r, "claude_login")
-        assert not login.ok and "Run `claude` once" in login.fix
+        assert not login.ok and "`claude auth login`" in login.fix
 
 
 def test_claude_not_installed_skips_probe(tmp_path):
@@ -129,7 +129,8 @@ def test_transcriber_model_states(tmp_path):
         r = check_health(cfg(tmp_path), lambda: status, which=all_found)
         return by_name(r, "transcriber_model")
 
-    assert check(ModelStatus("loading")).ok and check(ModelStatus("ready")).ok
+    assert check(ModelStatus("ready")).ok
+    assert not check(ModelStatus("loading")).ok and check(ModelStatus("loading")).fix
     dl = check(ModelStatus("downloading", 0.42))
     assert not dl.ok and "42%" in dl.detail
     assert not check(ModelStatus("missing")).ok
@@ -283,8 +284,8 @@ def test_transcriber_checking_and_error_reason(tmp_path):
     assert check(ModelStatus("error")).detail == "error"
 
 
-def test_model_error_fix_says_the_next_recording_retries(tmp_path):
+def test_model_error_fix_points_to_try_loading_again(tmp_path):
     r = check_health(cfg(tmp_path), lambda: ModelStatus("error"), which=all_found)
     fix = by_name(r, "transcriber_model").fix
-    assert "server log" in fix and "next recording" in fix
+    assert "server log" in fix and "Try loading again" in fix
     assert "restart" not in fix

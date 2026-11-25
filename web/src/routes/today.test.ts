@@ -207,32 +207,37 @@ test.each([
 	expect(await screen.findByText(line)).toBeInTheDocument();
 });
 
-test('buttons disabled until canRecord', async () => {
+test('gate shows while the model downloads, with its percentage', async () => {
 	stub({ health: [ffmpeg, installed, loginOk, modelDownloading, dataDir] });
 	render(Page);
-	await screen.findByRole('heading', { level: 2, name: known.prompt });
-	expect(await screen.findByText('downloading 42%')).toBeInTheDocument();
-	expect(screen.getByRole('button', { name: 'Start speaking' })).toBeDisabled();
-	expect(screen.getByRole('button', { name: 'Prep first (1:00)' })).toBeDisabled();
-	expect(screen.queryByRole('link', { name: 'Start speaking' })).toBeNull();
-	// The panel sits above the topic.
-	const panel = screen.getByRole('region', { name: 'Health' });
-	const topic = screen.getByRole('heading', { name: known.prompt });
-	expect(panel.compareDocumentPosition(topic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-	// Progress of the download.
+	expect(await screen.findByRole('heading', { name: 'Getting ready' })).toBeInTheDocument();
+	expect(screen.getByText('Downloading the speech model: 42%')).toBeInTheDocument();
 	expect(screen.getByRole('progressbar', { name: 'Speech model download' })).toHaveAttribute(
 		'value',
 		'42'
 	);
+	// The gate stands in for the topic and its actions.
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.queryByRole('heading', { name: known.prompt })).toBeNull();
+	expect(screen.queryByRole('link', { name: 'Start speaking' })).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Start speaking' })).toBeNull();
+});
+
+test('gate gives way to the topic when checks pass', async () => {
+	stub({ health: [ffmpeg, installed, loginOk, modelDownloading, dataDir] });
+	render(Page);
+	await screen.findByRole('heading', { name: 'Getting ready' });
 
 	server.health = allGood;
 	await vi.advanceTimersByTimeAsync(3000);
+	expect(screen.getByRole('heading', { name: known.prompt })).toBeInTheDocument();
 	expect(startSpeaking()).toHaveAttribute('href', '/record');
 	expect(screen.getByRole('link', { name: 'Prep first (1:00)' })).toHaveAttribute(
 		'href',
 		'/record?prep=1'
 	);
-	expect(screen.queryByRole('region', { name: 'Health' })).toBeNull();
+	expect(screen.queryByRole('heading', { name: 'Getting ready' })).toBeNull();
+	expect(document.activeElement).toBe(document.body);
 });
 
 test('Prep hidden when prep_seconds is 0', async () => {
@@ -259,8 +264,7 @@ test('Skip swaps topic', async () => {
 test('headings start at one level and skip none, with the health panel up', async () => {
 	stub({ health: [ffmpeg, installed, loginOk, modelDownloading, dataDir] });
 	render(Page);
-	await screen.findByText('downloading 42%');
-	await screen.findByRole('heading', { name: known.prompt });
+	await screen.findByRole('heading', { name: 'Getting ready' });
 	const levels = screen.getAllByRole('heading').map((h) => Number(h.tagName.slice(1)));
 	expect(levels[0]).toBe(1);
 	levels.forEach((l, i) => i > 0 && expect(l).toBeLessThanOrEqual(levels[i - 1] + 1));
@@ -300,7 +304,7 @@ test('Space starts only when focus is not in a field', async () => {
 test('Space does nothing while recording is off', async () => {
 	stub({ health: [ffmpeg, installed, loginOk, modelDownloading, dataDir] });
 	render(Page);
-	await screen.findByText('downloading 42%');
+	await screen.findByText('Downloading the speech model: 42%');
 	await space();
 	expect(goto).not.toHaveBeenCalled();
 });
@@ -368,13 +372,15 @@ test('a one-day streak reads in the singular', async () => {
 
 // The health gate, carried over from the placeholder page
 
-test('a failing claude login warns but still lets you record', async () => {
+test('claude login failure alone does not gate', async () => {
 	stub({ health: [ffmpeg, installed, loginFailing, modelReady, dataDir] });
 	render(Page);
 	expect(await screen.findByRole('link', { name: 'Start speaking' })).toHaveAttribute(
 		'href',
 		'/record'
 	);
+	expect(screen.getByRole('heading', { name: known.prompt })).toBeInTheDocument();
+	expect(screen.queryByRole('heading', { name: 'Getting ready' })).toBeNull();
 	const note = screen.getByText(
 		(_, el) =>
 			el?.tagName === 'P' &&
@@ -413,7 +419,7 @@ test('when every check passes there is no health panel and no coach note', async
 test('Re-check asks for a deep check', async () => {
 	stub({ health: [ffmpeg, installed, loginOk, modelDownloading, dataDir] });
 	render(Page);
-	await screen.findByText('downloading 42%');
+	await screen.findByText('Downloading the speech model: 42%');
 	await fireEvent.click(screen.getByRole('button', { name: 'Re-check' }));
 	expect(urls().filter((u) => u.startsWith('/api/health'))).toEqual([
 		'/api/health?deep=1',

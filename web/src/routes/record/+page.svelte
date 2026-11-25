@@ -468,6 +468,7 @@
 					<HealthPanel
 						report={health.report}
 						modelState={health.modelState}
+						modelProgress={health.modelProgress}
 						onretrymodel={() => health.retryModel()}
 					/>
 					{#if health.modelRetryError !== null && health.modelState === 'error'}
