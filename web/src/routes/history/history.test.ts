@@ -44,10 +44,11 @@ afterEach(() => {
 });
 
 test('filters write to URL and call listSessions', async () => {
-	page.url = new URL('http://127.0.0.1/history?status=done');
+	// An impossible date and an absurd page are dropped like any bad value.
+	page.url = new URL('http://127.0.0.1/history?status=done&from=2026-02-30&page=1e20');
 	render(Page);
 	await screen.findByText('1–2 of 2');
-	expect(requests().at(-1)).toContain('status=done');
+	expect(requests().at(-1)).toBe('?status=done&sort=date&order=desc&page=1&per_page=25');
 
 	await fireEvent.change(screen.getByLabelText('Format'), { target: { value: 'story' } });
 	await vi.waitFor(() => expect(requests().at(-1)).toContain('format=story'));

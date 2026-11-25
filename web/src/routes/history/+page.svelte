@@ -58,7 +58,15 @@
 	const FILTERS = ['from', 'to', 'format', 'domain', 'status'] as const;
 
 	const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-	const validDate = (v: string) => ISO_DATE.test(v) && !Number.isNaN(Date.parse(v));
+	/** A real calendar day: 2026-02-30 rolls over to March in Date.UTC, so it fails the round trip. */
+	function validDate(v: string): boolean {
+		if (!ISO_DATE.test(v)) return false;
+		const [y, m, d] = v.split('-').map(Number);
+		const t = new Date(Date.UTC(y, m - 1, d));
+		return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+	}
+	/** Pages past this are a hand-edited link; the backend refuses them. */
+	const MAX_PAGE = 1e9;
 
 	/** The URL's query, keeping only values the backend accepts, so a stale or
 	 * hand-edited link never turns into a 400. */
@@ -76,7 +84,7 @@
 			status: pick('status', (v) => (STATUSES as string[]).includes(v)),
 			sort: (SORTS as string[]).includes(p.get('sort') ?? '') ? (p.get('sort') as Sort) : 'date',
 			order: p.get('order') === 'asc' ? 'asc' : 'desc',
-			page: Number.isInteger(n) && n > 1 ? n : 1
+			page: Number.isInteger(n) && n > 1 && n <= MAX_PAGE ? n : 1
 		};
 	}
 
@@ -493,8 +501,9 @@
 		/* Outside the row: the first cell has no left padding to sit inside. */
 		outline-offset: 3px;
 	}
+	/* Fluid, so every metric column still fits beside it at tablet width. */
 	.topic {
-		max-width: 22rem;
+		max-width: clamp(10rem, 30vw, 22rem);
 	}
 	.topic a {
 		display: block;
@@ -523,9 +532,6 @@
 		.filters select {
 			width: 100%;
 			min-width: 0;
-		}
-		.topic {
-			max-width: 14rem;
 		}
 	}
 	.pages {
