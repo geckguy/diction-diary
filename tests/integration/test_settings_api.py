@@ -58,9 +58,10 @@ def test_unknown_nested_api_json_404(live_server, method):
     assert r.status_code == 404 and r.json() == {"error": "not_found"}
 
 
+@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "PATCH", "DELETE"])
 @pytest.mark.parametrize("path", ["/api", "/api/"])
-def test_bare_api_json_404(live_server, path):
-    r = httpx.get(f"{live_server}{path}")
+def test_bare_api_json_404(live_server, path, method):
+    r = httpx.request(method, f"{live_server}{path}")
     assert r.status_code == 404 and r.json() == {"error": "not_found"}
 
 

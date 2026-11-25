@@ -173,8 +173,8 @@ def register(app: Robyn, deps) -> None:
     def api_not_found(request: Request):
         return _json(404, handlers.NOT_FOUND)
 
-    app.get("/api")(api_not_found)  # Robyn normalizes "/api/" to "/api"
     for method in (app.get, app.post, app.put, app.patch, app.delete):
+        method("/api")(api_not_found)  # Robyn normalizes "/api/" to "/api"
         method("/api/*rest")(api_not_found)
 
     def web(path: str) -> Response:
