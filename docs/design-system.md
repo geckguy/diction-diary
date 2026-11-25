@@ -5,7 +5,7 @@ The direction is **the speaker's journal**: a typeset notebook page, with the da
 Everything lives in two places:
 
 - `web/src/lib/design/tokens.css` holds every colour, the type scale, the font stacks, spacing, radius and motion, as CSS custom properties.
-- `web/src/lib/ui/` holds the components: Button, Card, Highlight, Icon, Legend, LevelRing, MarginNote, Tag, ThemeToggle and TimerArc.
+- `web/src/lib/ui/` holds the components: Button, Card, Chart, Highlight, Icon, Legend, LevelRing, MarginNote, Tag, ThemeToggle and TimerArc.
 
 `web/src/routes/layout.css` imports the tokens and maps them into Tailwind v4 with `@theme inline`. Utilities such as `bg-surface`, `text-ink-2`, `border-line`, `font-serif` and `text-step-1` therefore follow the theme. Screens use only these tokens and components; there are no raw hex values in screen code.
 
