@@ -18,7 +18,7 @@ model = "opus"
 effort = "medium"
 # Preparation time before recording, in seconds.
 prep_seconds = 300
-# Shortest recording accepted, in seconds.
+# Low end of the length to aim for, marked on the timer, in seconds.
 min_record_seconds = 60
 # Recording length to aim for, in seconds.
 target_record_seconds = 120

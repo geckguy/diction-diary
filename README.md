@@ -105,7 +105,7 @@ The server refuses to start on a bad config file. It names the problem: an unkno
 
 ### Settings and config.toml
 
-The Settings page edits `model`, `effort` and the five recording lengths. It stores them in the database, and **stored values override `config.toml`**. Settings saves only the values you change, but changing any one recording length saves all four. Once a value is saved in Settings, changing it in `config.toml` has no effect, and there is no reset: change it in Settings instead. Model and effort changes apply to the next review without a restart. If a stored value stops being valid against `config.toml` (for example, the recording lengths no longer fit together), the app falls back to the config values.
+The Settings page edits `model`, `effort`, the prep time and the four recording lengths. It stores them in the database, and **stored values override `config.toml`**. Settings saves only the values you change, but changing any one recording length saves all four. Once a value is saved in Settings, changing it in `config.toml` has no effect, and there is no reset: change it in Settings instead. Model and effort changes apply to the next review without a restart. If a stored value stops being valid against `config.toml` (for example, the recording lengths no longer fit together), the app falls back to the config values.
 
 `provider` and `transcriber` are shown in Settings but can only be changed in `config.toml`, followed by a restart. So can `host`, `port`, `data_dir`, `web_dir` and `coach_timeout_seconds`.
 
@@ -186,7 +186,7 @@ Everything stays on your Mac except the review request sent to Claude.
 
 - **Kept locally:** your recordings (in `data_dir/audio/`), the database, the transcripts and the coach's notebook. ffmpeg converts each recording to a temporary WAV for transcription and deletes it afterwards.
 - **Audio never leaves your Mac.** Transcription runs locally.
-- **Sent to Claude for each review** (through your Claude Code login): the topic, the transcript with word timings turned into pause markers, the measured stats and the flagged spans, the coach's notebook, a digest of your weekly trends, a one-line summary of your recent sessions (date, topic, gist and focus), yesterday's focus, and, for a second take of the same topic, the coach's review of the first take.
+- **Sent to Claude for each review** (through your Claude Code login): the session date and attempt number, the topic (with its format, its familiarity and any primer), the transcript with word timings turned into pause markers, the measured stats and the flagged spans, the coach's notebook, a digest of your weekly trends, a one-line summary of your recent sessions (date, topic, gist, focus and whether you followed it), yesterday's focus, and, for a second take of the same topic, the coach's review of the first take.
 - **Downloaded once:** the speech model, from Hugging Face, on first run.
 
 ## Licensing
