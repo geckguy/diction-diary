@@ -16,7 +16,7 @@ const current = (): SettingsResponse => ({
 		short_warning_seconds: 20
 	},
 	fixed: { provider: 'claude_code', transcriber: 'crisper_turbo' },
-	choices: { model: ['opus', 'sonnet', 'haiku'], effort: ['low', 'medium', 'high'] }
+	choices: { model: ['opus', 'sonnet', 'haiku'], effort: ['low', 'medium', 'high', 'xhigh'] }
 });
 
 let fetch: ReturnType<typeof vi.fn>;
@@ -55,7 +55,8 @@ test('renders current values and choices', async () => {
 		'Haiku',
 		'Low',
 		'Medium',
-		'High'
+		'High',
+		'Extra high'
 	]);
 	expect(screen.getByLabelText('Effort')).toHaveValue('medium');
 	expect(screen.getByLabelText('Prep, in minutes')).toHaveValue('5');

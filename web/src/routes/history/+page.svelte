@@ -146,12 +146,19 @@
 			}
 		} catch (e) {
 			if (!current()) return;
-			// Another query's rows would read as this one's under the new controls.
-			if (serialize(q) !== listFor) list = null;
 			error =
 				message(e) === NETWORK_ERROR
 					? 'Could not reach the server.'
 					: 'Could not load your sessions.';
+			// Another query's rows would read as this one's under the new controls.
+			if (serialize(q) !== listFor) {
+				const inMain = document.activeElement?.closest('main') != null;
+				list = null; // unmounts the filters and paging, so focus goes to Try again
+				tick().then(() => {
+					if (inMain || document.activeElement === document.body)
+						document.getElementById('history-retry')?.focus();
+				});
+			}
 		} finally {
 			if (current()) loading = false;
 		}

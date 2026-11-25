@@ -18,6 +18,10 @@ const DOMAIN_LABEL: Record<string, string> = {
 };
 export const domainLabel = (d: string) => DOMAIN_LABEL[d] ?? words(d);
 
+/** Efforts whose identifier is not a word. */
+const EFFORT_LABEL: Record<string, string> = { xhigh: 'Extra high' };
+export const effortLabel = (e: string) => EFFORT_LABEL[e] ?? words(e);
+
 /** An ISO date as a local Date (a bare ISO date parses as UTC). */
 export function localDate(iso: string): Date {
 	const [y, m, d] = iso.split('-').map(Number);
