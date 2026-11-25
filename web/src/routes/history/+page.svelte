@@ -530,10 +530,10 @@
 			display: none;
 		}
 		th {
-			padding-right: var(--space-3);
+			padding-right: var(--space-2);
 		}
 		td {
-			padding-right: var(--space-3);
+			padding-right: var(--space-2);
 		}
 	}
 	/* Phone width: two even columns, so the fields line up instead of ragging. */

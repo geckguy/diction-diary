@@ -90,6 +90,7 @@
 	let saving = $state(false);
 	let saved = $state(false);
 	let saveError = $state<string | null>(null);
+	let statusEl = $state<HTMLElement>();
 
 	const changed = $derived(
 		initial === null || values === null ? [] : KEYS.filter((k) => values![k] !== initial![k])
@@ -152,24 +153,25 @@
 			return;
 		}
 
-		// Disabling the fields drops focus to the body; it goes back once the save settles.
-		const had = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-		let refocus = true;
+		// Disabling the fields drops focus to the body. Once the save settles it goes to
+		// "Saved" (Save is disabled again by then), to the refused field, or back where it was.
+		let next = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 		saving = true;
 		try {
 			baseline(await putSettings(patch));
 			saved = true;
+			next = statusEl ?? null;
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 400 && isKey(err.field)) {
 				errors = { [err.field]: REFUSED[err.field] };
-				refocus = false; // the refused field takes the focus instead
+				next = null;
 				focus(err.field);
 			} else {
 				saveError = why(err, 'save your settings');
 			}
 		} finally {
 			saving = false;
-			if (refocus && had !== null) tick().then(() => had.focus());
+			if (next !== null) tick().then(() => next?.focus());
 		}
 	}
 
@@ -301,7 +303,7 @@
 
 				<div class="actions">
 					<Button type="submit" disabled={changed.length === 0 || saving}>Save</Button>
-					<p class="status" role="status">
+					<p class="status" role="status" tabindex="-1" bind:this={statusEl}>
 						{#if saved}<Icon name="check" /> Saved{/if}
 					</p>
 				</div>
