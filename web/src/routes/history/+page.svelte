@@ -505,7 +505,7 @@
 	}
 	/* Fluid, so every metric column still fits beside it at tablet width. */
 	.topic {
-		max-width: clamp(10rem, 30vw, 22rem);
+		max-width: clamp(8rem, 24vw, 22rem);
 	}
 	.topic a {
 		display: block;

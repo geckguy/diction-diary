@@ -89,6 +89,7 @@ test('sends only changed keys', async () => {
 	await fireEvent.click(save);
 
 	await screen.findByText('Saved');
+	expect(screen.getByRole('status')).toHaveFocus();
 	expect(puts()).toEqual([{ effort: 'high', prep_seconds: 90, target_record_seconds: 150 }]);
 	expect(save).toBeDisabled(); // the saved values are the new baseline
 });
