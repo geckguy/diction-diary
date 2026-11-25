@@ -84,6 +84,29 @@ def test_cross_field_check_uses_the_merged_values(svc):
     assert (s.min_record_seconds, s.target_record_seconds) == (30, 40)
 
 
+def test_stored_values_that_contradict_a_later_config(repo):
+    # Rows stored under an older config.toml: a custom model, and a max that fit then.
+    repo.put_settings(
+        {"model": "custom", "max_record_seconds": 130, "short_warning_seconds": 30}
+    )
+    svc = SettingsService(
+        repo, Config(min_record_seconds=150, target_record_seconds=160)
+    )
+    s = svc.get()
+    assert s.model == "opus"  # no longer a choice: config's model
+    # The whole recording-length group falls back to config, so it holds together.
+    assert (
+        s.min_record_seconds,
+        s.target_record_seconds,
+        s.max_record_seconds,
+        s.short_warning_seconds,
+    ) == (150, 160, 180, 20)
+    assert svc.update({"model": "sonnet"}).model == "sonnet"
+    # A length edit sticks: the stale stored lengths don't pull it back.
+    svc.update({"min_record_seconds": 100})
+    assert svc.get().min_record_seconds == 100
+
+
 def test_unknown_key(svc):
     with pytest.raises(SettingsError) as e:
         svc.update({"effort": "low", "color": 1})

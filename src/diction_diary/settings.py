@@ -24,6 +24,24 @@ _INT_RANGES = {
 }
 
 
+_LENGTH_KEYS = (
+    "min_record_seconds",
+    "target_record_seconds",
+    "max_record_seconds",
+    "short_warning_seconds",
+)
+
+
+def _lengths_fit(s: dict) -> bool:
+    """short warning <= min <= target <= max."""
+    return (
+        s["short_warning_seconds"]
+        <= s["min_record_seconds"]
+        <= s["target_record_seconds"]
+        <= s["max_record_seconds"]
+    )
+
+
 @dataclass(frozen=True)
 class Settings:
     model: str
@@ -61,18 +79,37 @@ class SettingsService:
         return (*MODEL_CHOICES, self.config.model)
 
     def get(self) -> Settings:
+        """Config, overridden by the stored values that still hold under it.
+
+        config.toml can change after a value was stored. A stored value that is
+        no longer valid on its own is dropped. If the stored recording lengths no
+        longer fit together with config's, the whole group comes from config:
+        dropping one key can leave another conflict behind.
+        """
         base = {k: getattr(self.config, k) for k in KEYS}
-        stored = {k: v for k, v in self.repo.get_settings().items() if k in base}
-        return Settings(**{**base, **stored})
+        stored = {
+            k: v
+            for k, v in self.repo.get_settings().items()
+            if k in base and self._valid_value(k, v)
+        }
+        merged = {**base, **stored}
+        if not _lengths_fit(merged):
+            merged.update({k: base[k] for k in _LENGTH_KEYS})
+        return Settings(**merged)
 
     def update(self, patch: dict) -> Settings:
         """Validate the whole patch, then store it, then apply it to the coach.
 
-        Raises SettingsError and stores nothing when any key is bad.
+        Raises SettingsError and stores nothing when any key is bad. A patch
+        that sets any recording length stores the whole length group, so the
+        stored group always fits together and get() never discards the edit.
         """
         with self._lock:
             merged = self._validate(self.get(), patch)
-            self.repo.put_settings(dict(patch))
+            store = dict(patch)
+            if any(k in patch for k in _LENGTH_KEYS):
+                store.update({k: getattr(merged, k) for k in _LENGTH_KEYS})
+            self.repo.put_settings(store)
             if self._coach is not None:
                 self.apply_to(self._coach)
             return merged
