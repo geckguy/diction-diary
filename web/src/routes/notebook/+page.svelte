@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import {
 		getNotebook,
 		getNotebookVersion,
@@ -58,11 +59,16 @@
 		}
 	}
 
-	function backToCurrent() {
+	let statusEl = $state<HTMLElement | null>(null);
+
+	async function backToCurrent() {
 		gens.next(); // drop a version still on its way
 		shown = null;
 		wanted = null;
 		versionError = null;
+		// The button goes with the old version; keep focus on the line that replaces it.
+		await tick();
+		statusEl?.focus();
 	}
 
 	/** "24 Nov 2026, 12:33" in local time. */
@@ -107,7 +113,7 @@
 						<p class="m-0">The version from {stamp(shown.created_at)}.</p>
 						<Button variant="quiet" onclick={backToCurrent}>Back to current</Button>
 					{:else}
-						<p class="m-0">
+						<p class="m-0" tabindex="-1" bind:this={statusEl}>
 							The coach’s notes on how you speak, rewritten after each review{#if versions[0]}. Last
 								rewritten {stamp(versions[0].created_at)}{/if}.
 						</p>

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
@@ -157,10 +157,13 @@
 		}
 	}
 
+	/** The latest load, which never rejects. */
+	let loaded: Promise<void> = Promise.resolve();
+
 	// Keyed on the canonical string, so the URL echoing a write back is no new request.
 	$effect(() => {
 		search;
-		untrack(() => load(query));
+		untrack(() => (loaded = load(query)));
 	});
 	$effect(() => gens.stop);
 
@@ -176,6 +179,35 @@
 		{ key: 'score', label: 'Score', num: true },
 		{ key: null, label: 'Status' }
 	];
+
+	/**
+	 * Focus falls to the body when the focused `control` vanishes or is disabled. Once the
+	 * page has updated, move it to the first of `ids` that can take it; if none is on the
+	 * page yet, try again once the new rows have loaded. `settle` waits for them first, for
+	 * a control that only goes once they arrive. Call it straight after the update.
+	 */
+	async function refocus(control: EventTarget | null, ids: string[], settle = false) {
+		if (!(control instanceof HTMLElement) || control !== document.activeElement) return;
+		/** Whether focus needs no more help. */
+		const place = () => {
+			if (control.isConnected && !(control as HTMLButtonElement).disabled) return true;
+			const at = document.activeElement;
+			if (at !== null && at !== document.body && at !== control) return true; // moved on
+			for (const id of ids) {
+				const el = document.getElementById(id);
+				if (el !== null && !(el as HTMLButtonElement).disabled) {
+					el.focus();
+					return true;
+				}
+			}
+			return false;
+		};
+		await tick();
+		if (!settle && place()) return;
+		await loaded;
+		await tick();
+		place();
+	}
 
 	/** A new column sorts high to low first; the current one flips. */
 	function sortBy(key: Sort) {
@@ -224,7 +256,7 @@
 	{#if list === null}
 		{#if error !== null}
 			<p class="notice">{error}</p>
-			<Button onclick={() => load(query)}>Try again</Button>
+			<Button id="history-retry" onclick={() => load(query)}>Try again</Button>
 		{:else}
 			<p class="text-ink-2">Loading your sessions…</p>
 		{/if}
@@ -235,6 +267,7 @@
 			<label>
 				<span>From</span>
 				<input
+					id="filter-from"
 					type="date"
 					value={query.from}
 					max={query.to || undefined}
@@ -274,8 +307,10 @@
 			{#if filtered}
 				<Button
 					variant="quiet"
-					onclick={() => update({ from: '', to: '', format: '', domain: '', status: '' })}
-					>Clear filters</Button
+					onclick={(e) => {
+						update({ from: '', to: '', format: '', domain: '', status: '' });
+						refocus(e.currentTarget, ['filter-from', 'history-retry']);
+					}}>Clear filters</Button
 				>
 			{/if}
 		</form>
@@ -283,7 +318,7 @@
 		{#if error !== null}
 			<div class="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3">
 				<p class="notice m-0">{error}</p>
-				<Button onclick={() => load(query)}>Try again</Button>
+				<Button id="history-retry" onclick={() => load(query)}>Try again</Button>
 			</div>
 		{/if}
 
@@ -292,7 +327,12 @@
 				<p class="teach">No sessions match these filters.</p>
 			{:else}
 				<p class="teach">This page is past the last session.</p>
-				<Button onclick={() => update({ page: 1 })}>Go to the first page</Button>
+				<Button
+					onclick={(e) => {
+						update({ page: 1 });
+						refocus(e.currentTarget, ['page-range', 'history-retry', 'filter-from'], true);
+					}}>Go to the first page</Button
+				>
 			{/if}
 		{:else}
 			<!-- Scrolls sideways on narrow windows; focusable so keys can scroll it too. -->
@@ -374,12 +414,24 @@
 
 		{#if range !== null}
 			<nav class="pages" aria-label="Pages">
-				<Button disabled={query.page <= 1} onclick={() => update({ page: query.page - 1 })}
-					>Previous</Button
+				<Button
+					id="page-prev"
+					disabled={query.page <= 1}
+					onclick={(e) => {
+						update({ page: query.page - 1 });
+						refocus(e.currentTarget, ['page-next', 'page-range']);
+					}}>Previous</Button
 				>
-				<p class="m-0" aria-live="polite">{range.start}–{range.end} of {list.total}</p>
-				<Button disabled={query.page >= lastPage} onclick={() => update({ page: query.page + 1 })}
-					>Next</Button
+				<p id="page-range" class="m-0" aria-live="polite" tabindex="-1">
+					{range.start}–{range.end} of {list.total}
+				</p>
+				<Button
+					id="page-next"
+					disabled={query.page >= lastPage}
+					onclick={(e) => {
+						update({ page: query.page + 1 });
+						refocus(e.currentTarget, ['page-prev', 'page-range']);
+					}}>Next</Button
 				>
 			</nav>
 		{/if}
