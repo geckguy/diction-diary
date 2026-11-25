@@ -10,6 +10,7 @@
 		type SessionStatus
 	} from '#lib/api.ts';
 	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { day, domainLabel, words } from '#lib/labels.ts';
 	import { STATUS } from '#lib/status.ts';
 	import { generations } from '#lib/today/latest.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -166,28 +167,8 @@
 		else update({ sort: key, order: 'desc' });
 	}
 
-	const words = (v: string) => {
-		const s = v.replaceAll('_', ' ');
-		return s.charAt(0).toUpperCase() + s.slice(1);
-	};
-	/** Domains whose underscore joins two subjects. */
-	const DOMAIN_LABEL: Record<string, string> = {
-		arts_culture: 'Arts and culture',
-		business_economics: 'Business and economics',
-		nature_environment: 'Nature and environment'
-	};
-	const domainLabel = (d: string) => DOMAIN_LABEL[d] ?? words(d);
 	const STATUS_LABEL = (s: string) => STATUS[s as SessionStatus].label;
 
-	/** "24 Nov 2026", read as a local date (a bare ISO date parses as UTC). */
-	function day(iso: string): string {
-		const [y, m, d] = iso.split('-').map(Number);
-		return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
-			day: 'numeric',
-			month: 'short',
-			year: 'numeric'
-		});
-	}
 	const attempt = (n: number) => (n <= 1 ? 'First' : n === 2 ? 'Retry' : `Retry ${n - 1}`);
 
 	function open(item: SessionListItem) {

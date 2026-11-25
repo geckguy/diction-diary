@@ -1,0 +1,30 @@
+// Words for the backend's identifiers and dates, shared by History and Stats.
+
+/** "arts_culture" → "Arts culture": underscores to spaces, first letter up. */
+export const words = (v: string) => {
+	const s = v.replaceAll('_', ' ');
+	return s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+/** Domains whose underscore joins two subjects. */
+const DOMAIN_LABEL: Record<string, string> = {
+	arts_culture: 'Arts and culture',
+	business_economics: 'Business and economics',
+	nature_environment: 'Nature and environment'
+};
+export const domainLabel = (d: string) => DOMAIN_LABEL[d] ?? words(d);
+
+/** An ISO date as a local Date (a bare ISO date parses as UTC). */
+export function localDate(iso: string): Date {
+	const [y, m, d] = iso.split('-').map(Number);
+	return new Date(y, m - 1, d);
+}
+
+/** "24 Nov 2026", or "24 Nov" with `year: false`. */
+export function day(iso: string, { year = true } = {}): string {
+	return localDate(iso).toLocaleDateString('en-GB', {
+		day: 'numeric',
+		month: 'short',
+		...(year ? { year: 'numeric' } : {})
+	});
+}
