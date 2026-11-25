@@ -145,6 +145,7 @@
 		font: 600 var(--step--1) / 1.3 var(--face-serif);
 	}
 	.detail {
+		max-width: var(--measure);
 		font: 400 var(--step-1) / 1.4 var(--face-serif);
 		color: var(--ink-2);
 	}

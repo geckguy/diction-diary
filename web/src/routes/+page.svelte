@@ -27,6 +27,8 @@
 	let todayError = $state<string | null>(null);
 	/** Done sessions so far; today's entry is the next one. */
 	let doneCount = $state<number | null>(null);
+	/** Sessions of any status, ever; null until it loads, and when it fails. */
+	let sessionCount = $state<number | null>(null);
 	/** null until settings load, and when they fail: Prep then stays hidden. */
 	let prepSeconds = $state<number | null>(null);
 	/** The recording's bounds in seconds, from settings; null until they load. */
@@ -53,6 +55,10 @@
 		listSessions({ status: 'done', per_page: 1 }).then(
 			(list) => (doneCount = list.total),
 			() => (doneCount = null)
+		);
+		listSessions({ per_page: 1 }).then(
+			(list) => (sessionCount = list.total),
+			() => (sessionCount = null)
 		);
 		getSettings().then(
 			(s) => {
@@ -83,8 +89,8 @@
 	const gated = $derived(health.report !== null && !health.canRecord);
 	/** The first health answer (or its failure) is in, so the topic never flashes before a gate. */
 	const healthKnown = $derived(health.report !== null || health.error !== null);
-	/** No session yet, done or not: the topic explains what a session gives you. */
-	const firstSession = $derived(doneCount === 0 && today?.sessions_today.length === 0);
+	/** No session ever, of any status: the topic explains what a session gives you. */
+	const firstSession = $derived(sessionCount === 0);
 	const takes = $derived(today === null ? [] : groupTakes(today.sessions_today));
 
 	/** "Tuesday 24 November", read as a local date (a bare ISO date parses as UTC). */
@@ -178,9 +184,7 @@
 			{#if gated && health.report !== null}
 				<section aria-labelledby="getting-ready">
 					<h2 id="getting-ready" class="gate-title">Getting ready</h2>
-					<p class="gate-line">
-						Checking ffmpeg, the data folder and the speech model before you record.
-					</p>
+					<p class="gate-line">Recording needs ffmpeg, the data folder and the speech model.</p>
 					<HealthPanel
 						report={health.report}
 						modelState={health.modelState}
