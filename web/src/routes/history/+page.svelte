@@ -118,6 +118,8 @@
 	}
 
 	let list = $state<SessionList | null>(null);
+	/** The canonical query `list` was loaded for. */
+	let listFor: string | null = null;
 	let loading = $state(false);
 	let error = $state<string | null>(null);
 	const gens = generations();
@@ -138,13 +140,18 @@
 				page: q.page,
 				per_page: PER_PAGE
 			});
-			if (current()) list = next;
+			if (current()) {
+				list = next;
+				listFor = serialize(q);
+			}
 		} catch (e) {
-			if (current())
-				error =
-					message(e) === NETWORK_ERROR
-						? 'Could not reach the server.'
-						: 'Could not load your sessions.';
+			if (!current()) return;
+			// Another query's rows would read as this one's under the new controls.
+			if (serialize(q) !== listFor) list = null;
+			error =
+				message(e) === NETWORK_ERROR
+					? 'Could not reach the server.'
+					: 'Could not load your sessions.';
 		} finally {
 			if (current()) loading = false;
 		}

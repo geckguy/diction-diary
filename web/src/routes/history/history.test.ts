@@ -54,6 +54,12 @@ test('filters write to URL and call listSessions', async () => {
 	await vi.waitFor(() => expect(requests().at(-1)).toContain('format=story'));
 	expect(requests().at(-1)).toContain('status=done');
 	expect(goto).toHaveBeenLastCalledWith('/history?format=story&status=done', expect.anything());
+
+	// A failed change drops the previous query's rows rather than showing them under it.
+	fetch.mockResolvedValueOnce(new Response('{"error":"internal"}', { status: 500 }));
+	await fireEvent.change(screen.getByLabelText('Domain'), { target: { value: 'food' } });
+	expect(await screen.findByText('Could not load your sessions.')).toBeInTheDocument();
+	expect(screen.queryByRole('table')).toBeNull();
 });
 
 test('empty filters are omitted from the request', async () => {
