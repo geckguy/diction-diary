@@ -1,10 +1,14 @@
-// Words for the backend's identifiers and dates, shared by History and Stats.
+// Words for the backend's identifiers and dates, shared across the screens.
 
 /** "arts_culture" → "Arts culture": underscores to spaces, first letter up. */
 export const words = (v: string) => {
 	const s = v.replaceAll('_', ' ');
 	return s.charAt(0).toUpperCase() + s.slice(1);
 };
+
+/** A session's place in its retry chain: "First", "Retry", then "Retry 2" for attempt 3. */
+export const attemptLabel = (attempt: number) =>
+	attempt <= 1 ? 'First' : attempt === 2 ? 'Retry' : `Retry ${attempt - 1}`;
 
 /** Domains whose underscore joins two subjects. */
 const DOMAIN_LABEL: Record<string, string> = {

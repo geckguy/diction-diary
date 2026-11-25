@@ -10,7 +10,7 @@
 		type SessionStatus
 	} from '#lib/api.ts';
 	import { message, NETWORK_ERROR } from '#lib/errors.ts';
-	import { day, domainLabel, words } from '#lib/labels.ts';
+	import { attemptLabel, day, domainLabel, words } from '#lib/labels.ts';
 	import { STATUS } from '#lib/status.ts';
 	import { generations } from '#lib/today/latest.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -217,8 +217,6 @@
 
 	const STATUS_LABEL = (s: string) => STATUS[s as SessionStatus].label;
 
-	const attempt = (n: number) => (n <= 1 ? 'First' : n === 2 ? 'Retry' : `Retry ${n - 1}`);
-
 	function open(item: SessionListItem) {
 		goto(`/sessions/${item.id}`);
 	}
@@ -387,7 +385,7 @@
 									{/if}
 								</td>
 								<td class="nowrap wide">{s.topic ? words(s.topic.format) : ''}</td>
-								<td class="nowrap wide">{attempt(s.attempt)}</td>
+								<td class="nowrap wide">{attemptLabel(s.attempt)}</td>
 								<td class="num"
 									>{#if s.duration_s !== null}{mmss(s.duration_s)}{:else}{@render none()}{/if}</td
 								>

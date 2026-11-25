@@ -16,6 +16,7 @@
 	import { segments } from '#lib/feedback/marks.ts';
 	import { coachNotes } from '#lib/feedback/notes.ts';
 	import { POLL_MS, pollDelay } from '#lib/feedback/poll.ts';
+	import { attemptLabel } from '#lib/labels.ts';
 	import Transcript from '#lib/feedback/Transcript.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -302,7 +303,7 @@
 				<p class="dateline">
 					<time datetime={s.date}>{longDate(s.date)}</time>
 					{#if s.attempt > 1}
-						<span>Attempt {s.attempt}</span>
+						<span>{attemptLabel(s.attempt)}</span>
 						{#if s.parent_session_id !== null}
 							<a href="/sessions/{s.parent_session_id}">See the earlier attempt</a>
 						{/if}

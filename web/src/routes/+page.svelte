@@ -12,6 +12,7 @@
 	import { ownsKey } from '#lib/keys.ts';
 	import { couldNot, NETWORK_ERROR } from '#lib/errors.ts';
 	import { createHealth } from '#lib/health.svelte.ts';
+	import { attemptLabel } from '#lib/labels.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
@@ -267,7 +268,7 @@
 									{#if g.retries.length > 0}
 										<ul class="sessions retries">
 											{#each g.retries as r, j (r.id)}
-												<li>{@render take(r, j === 0 ? 'Retry' : `Retry ${j + 1}`)}</li>
+												<li>{@render take(r, attemptLabel(j + 2))}</li>
 											{/each}
 										</ul>
 									{/if}

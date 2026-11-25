@@ -462,7 +462,7 @@ test('an attempt 2 links to its parent', async () => {
 	replies = [{ ...base, attempt: 2, parent_session_id: 7 }];
 	render(Page);
 	await settle();
-	expect(screen.getByText('Attempt 2')).toBeInTheDocument();
+	expect(screen.getByText('Retry')).toBeInTheDocument();
 	expect(screen.getByRole('link', { name: 'See the earlier attempt' })).toHaveAttribute(
 		'href',
 		'/sessions/7'
