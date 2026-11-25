@@ -575,9 +575,7 @@ test('a poll error before the first answer says so and keeps trying', async () =
 	replies = [500, base];
 	render(Page);
 	await settle();
-	expect(
-		screen.getByText('Could not load this session: internal. Trying again.')
-	).toBeInTheDocument();
+	expect(screen.getByText('Could not load this session. Trying again.')).toBeInTheDocument();
 	await settle(1000);
 	expect(screen.getByText(review.gist)).toBeInTheDocument();
 	expect(screen.queryByText(/Trying again/)).toBeNull();

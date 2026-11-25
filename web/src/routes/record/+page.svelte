@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import { getSession, getSettings, getToday, uploadSession } from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
-	import { message, NETWORK_ERROR, uploadFailure } from '#lib/errors.ts';
+	import { couldNot, NETWORK_ERROR, uploadFailure } from '#lib/errors.ts';
 	import { createHealth } from '#lib/health.svelte.ts';
 	import {
 		COUNTDOWN,
@@ -110,10 +110,7 @@
 	/** Turns a failed load into the sentence to show. */
 	function failed(what: string) {
 		return (e: unknown): never => {
-			const m = message(e);
-			throw new Error(
-				m === NETWORK_ERROR ? 'Could not reach the server.' : `Could not load ${what}: ${m}`
-			);
+			throw new Error(couldNot(e, `load ${what}`));
 		};
 	}
 
@@ -461,7 +458,7 @@
 				<p class="note" role="alert">
 					{health.error === NETWORK_ERROR
 						? 'Could not reach the server.'
-						: `The server could not check health: ${health.error}`}
+						: 'The server could not check health.'}
 				</p>
 			{/if}
 			{#if showPanel && health.report !== null}
@@ -474,7 +471,7 @@
 						onretrymodel={() => health.retryModel()}
 					/>
 					{#if health.modelRetryError !== null && health.modelState === 'error'}
-						<p class="note">Could not restart the model load: {health.modelRetryError}</p>
+						<p class="note">{couldNot(health.modelRetryError, 'restart the model load')}</p>
 					{/if}
 				</section>
 			{/if}

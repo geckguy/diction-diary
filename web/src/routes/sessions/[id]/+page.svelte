@@ -12,7 +12,7 @@
 		type SessionDetail,
 		type SessionStatus
 	} from '#lib/api.ts';
-	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { couldNot, message } from '#lib/errors.ts';
 	import { segments } from '#lib/feedback/marks.ts';
 	import { coachNotes } from '#lib/feedback/notes.ts';
 	import { POLL_MS, pollDelay } from '#lib/feedback/poll.ts';
@@ -150,7 +150,7 @@
 			retryError =
 				e instanceof ApiError && e.code === 'cannot_retry'
 					? 'This session can’t be retried right now.'
-					: `Could not start it again: ${message(e)}`;
+					: couldNot(e, 'start it again');
 		} finally {
 			retrying = false;
 		}
@@ -287,9 +287,7 @@
 		<main class="pt-12">
 			{#if pollError !== null}
 				<p class="mb-4 border-l-2 border-accent pl-4">
-					{pollError === NETWORK_ERROR
-						? 'Could not reach the server.'
-						: `Could not load this session: ${pollError}.`} Trying again.
+					{couldNot(pollError, 'load this session')} Trying again.
 				</p>
 			{:else}
 				<p class="text-ink-2">Loading the session…</p>

@@ -10,7 +10,7 @@
 	} from '#lib/api.ts';
 	import HealthPanel from '#lib/components/HealthPanel.svelte';
 	import { ownsKey } from '#lib/keys.ts';
-	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { couldNot, NETWORK_ERROR } from '#lib/errors.ts';
 	import { createHealth } from '#lib/health.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
@@ -41,7 +41,7 @@
 			const next = await getToday();
 			if (current()) today = next;
 		} catch (e) {
-			if (current()) todayError = message(e);
+			if (current()) todayError = couldNot(e, 'load today’s topic');
 		}
 	}
 
@@ -66,7 +66,7 @@
 			const next = await skipToday();
 			if (current()) today = next;
 		} catch (e) {
-			if (current()) skipError = message(e);
+			if (current()) skipError = couldNot(e, 'skip the topic');
 		} finally {
 			skipping = false;
 		}
@@ -150,11 +150,9 @@
 			<h1 class="sr-only">Today</h1>
 			{#if health.error !== null}
 				<p class="mb-6 border-l-2 border-accent pl-4">
-					{#if health.error === NETWORK_ERROR}
-						Could not reach the server.
-					{:else}
-						The server could not check health: {health.error}
-					{/if}
+					{health.error === NETWORK_ERROR
+						? 'Could not reach the server.'
+						: 'The server could not check health.'}
 				</p>
 			{/if}
 
@@ -180,7 +178,7 @@
 					/>
 					{#if health.modelRetryError !== null && health.modelState === 'error'}
 						<p class="mt-4 border-l-2 border-accent pl-4">
-							Could not restart the model load: {health.modelRetryError}
+							{couldNot(health.modelRetryError, 'restart the model load')}
 						</p>
 					{/if}
 				</section>
@@ -195,9 +193,7 @@
 			{#if today === null}
 				{#if todayError !== null}
 					<p class="mb-4 border-l-2 border-accent pl-4">
-						{todayError === NETWORK_ERROR
-							? 'Could not reach the server.'
-							: `Could not load today’s topic: ${todayError}`}
+						{todayError}
 					</p>
 					<Button onclick={loadToday}>Try again</Button>
 				{:else}
@@ -228,7 +224,7 @@
 					{#if canStart}<span class="hint"><kbd>Space</kbd> to start speaking</span>{/if}
 				</div>
 				{#if skipError !== null}
-					<p class="mt-4 border-l-2 border-accent pl-4">Could not skip the topic: {skipError}</p>
+					<p class="mt-4 border-l-2 border-accent pl-4">{skipError}</p>
 				{/if}
 
 				{#if health.coachWarning}

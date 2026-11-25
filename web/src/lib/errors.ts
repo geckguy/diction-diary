@@ -11,6 +11,16 @@ export function message(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
 }
 
+/**
+ * The sentence a screen shows when a request fails: "Could not reach the server."
+ * when it never got an answer, else "Could not <what>." Never the raw code.
+ * Takes the thrown value, or a string `message` already returned.
+ */
+export function couldNot(e: unknown, what: string): string {
+	const m = typeof e === 'string' ? e : message(e);
+	return m === NETWORK_ERROR ? 'Could not reach the server.' : `Could not ${what}.`;
+}
+
 /** Why the server refused an upload, for each code POST /api/sessions answers with. */
 const UPLOAD_REFUSED: Record<string, string> = {
 	audio_required: 'The upload reached the server without its audio, so this take can’t be sent.',

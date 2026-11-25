@@ -747,9 +747,7 @@ test('unmount releases the mic', async () => {
 test('settings failure shows the error and Try again, with no recording', async () => {
 	settingsFail = true;
 	render(Page);
-	expect(
-		await screen.findByText(/Could not load the recording settings: internal/)
-	).toBeInTheDocument();
+	expect(await screen.findByText('Could not load the recording settings.')).toBeInTheDocument();
 	expect(screen.queryByRole('button', { name: 'Start speaking' })).toBeNull();
 	settingsFail = false;
 	await fireEvent.click(button('Try again'));

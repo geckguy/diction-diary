@@ -437,6 +437,6 @@ test('a failed model retry has its own message, not a health-check failure', asy
 	render(Page);
 	await fireEvent.click(await screen.findByRole('button', { name: 'Try loading again' }));
 	await vi.advanceTimersByTimeAsync(0);
-	expect(screen.getByText('Could not restart the model load: internal')).toBeInTheDocument();
+	expect(screen.getByText('Could not restart the model load.')).toBeInTheDocument();
 	expect(screen.queryByText(/could not check health/)).toBeNull();
 });
