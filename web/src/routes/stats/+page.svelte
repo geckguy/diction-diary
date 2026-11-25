@@ -49,11 +49,14 @@
 			const next = await getStats(r);
 			if (current()) stats = next;
 		} catch (e) {
-			if (current())
+			if (current()) {
 				error =
 					message(e) === NETWORK_ERROR
 						? 'Could not reach the server.'
 						: 'Could not load your stats.';
+				// Another range's figures would read as this one's: show only the error.
+				if (stats !== null && stats.range !== r) stats = null;
+			}
 		} finally {
 			if (current()) loading = false;
 		}
@@ -88,7 +91,8 @@
 		short: string;
 		empty: string;
 		digits: number;
-		domain?: number[];
+		/** A bounded 1–5 score: its y scale, and its change reads as a movement. */
+		scale?: { domain: number[]; ticks: number[] };
 	};
 	const reviewed = (title: string) => `${title} is charted after your first reviewed session.`;
 	const rubric = (dim: string): Metric => ({
@@ -97,7 +101,7 @@
 		short: words(dim),
 		empty: reviewed(words(dim)),
 		digits: 1,
-		domain: [1, 5]
+		scale: { domain: [1, 5], ticks: [1, 3, 5] }
 	});
 	const METRICS: Metric[] = [
 		{
@@ -136,14 +140,20 @@
 	const fmt = (v: number, digits: number) => v.toFixed(digits);
 
 	/** "Fillers/min down 38% since your first sessions": the mean of the first five
-	 * against the latest five. Never a percentage of zero. */
+	 * against the latest five. Never a percentage of zero. A bounded score moves
+	 * instead: "Clarity from 2.5 to 4.4 since your first sessions". */
 	function changeNote(
 		name: string,
 		c: { first: number; last: number } | undefined,
-		digits: number
+		digits: number,
+		bounded = false
 	) {
 		if (c === undefined) return null;
 		const since = 'since your first sessions';
+		if (bounded) {
+			const [from, to] = [fmt(c.first, digits), fmt(c.last, digits)];
+			return from === to ? `${name} unchanged ${since}` : `${name} from ${from} to ${to} ${since}`;
+		}
 		if (c.first === 0)
 			return c.last === 0
 				? `${name} unchanged ${since}`
@@ -197,7 +207,8 @@
 	const VERDICT: Record<string, { label: string; tone: 'ok' | 'neutral' | 'fail' }> = {
 		yes: { label: 'Followed', tone: 'ok' },
 		partly: { label: 'Partly followed', tone: 'neutral' },
-		no: { label: 'Not followed', tone: 'fail' },
+		// A missed focus is not a failure: the habit never scolds (PRODUCT.md).
+		no: { label: 'Not followed', tone: 'neutral' },
 		'n/a': { label: 'Didn’t apply', tone: 'neutral' }
 	};
 	const PENDING = { label: 'Not judged yet', tone: 'neutral' as const };
@@ -241,7 +252,7 @@
 		<Chart
 			label="{m.title}, session by session, with a 7-session average"
 			empty={lines.every((l) => l.points.length === 0) ? m.empty : undefined}
-			render={(o) => trend(lines, o, m.domain)}
+			render={(o) => trend(lines, o, m.scale)}
 		/>
 		{#if note}<p class="note">{note}</p>{/if}
 	</figure>
@@ -388,7 +399,7 @@
 						{@render multiple(
 							m,
 							[{ name: m.key, points: series(s, m.key) }],
-							changeNote(m.short, s.trends.change[m.key], m.digits),
+							changeNote(m.short, s.trends.change[m.key], m.digits, true),
 							latest(s, m.key)
 						)}
 					{/each}

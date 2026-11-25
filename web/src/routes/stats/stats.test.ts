@@ -89,14 +89,26 @@ test('range switch refetches and updates URL', async () => {
 	await vi.waitFor(() => expect(String(fetch.mock.calls.at(-1)![0])).toContain('range=2w'));
 	expect(goto).toHaveBeenLastCalledWith('/stats?range=2w', expect.anything());
 	expect(screen.getByRole('button', { name: '2 weeks' })).toHaveAttribute('aria-pressed', 'true');
+
+	// A failed switch leaves no 2-week-labelled 3-month figures: only the error.
+	fetch.mockResolvedValueOnce(new Response(JSON.stringify({ error: 'internal' }), { status: 500 }));
+	await fireEvent.click(screen.getByRole('button', { name: 'All time' }));
+	expect(await screen.findByText('Could not load your stats.')).toBeInTheDocument();
+	expect(screen.queryByText('Your practice calendar fills in as you finish sessions.')).toBeNull();
 });
 
-test('retired list renders terms', async () => {
+test('retired list renders terms, and change notes read by kind of metric', async () => {
 	stats.overview.total_sessions = 12;
 	stats.fillers.retired = [{ term: 'maybe', before: 23, after: 0 }];
+	stats.trends.change = {
+		wpm: { first: 100, last: 120, n: 12 },
+		rubric_clarity: { first: 2.5, last: 4.4, n: 12 }
+	};
 	render(Page);
 	const list = await screen.findByRole('list', { name: 'Retired' });
 	expect(within(list).getByText('maybe')).toBeInTheDocument();
+	expect(screen.getByText('Words per minute up 20% since your first sessions')).toBeInTheDocument();
+	expect(screen.getByText('Clarity from 2.5 to 4.4 since your first sessions')).toBeInTheDocument();
 });
 
 test('focus rate null shows "—"', async () => {

@@ -30,6 +30,8 @@ function sessionAxis(dates: string[]) {
 		ticks,
 		tickFormat: (i: number) => short(dates[i]),
 		tickSize: 0,
+		// Clear of the lowest y label, which sits at the same corner.
+		tickPadding: 12,
 		label: null
 	};
 }
@@ -45,13 +47,20 @@ export type TrendSeries = {
  * Per-session points and the 7-session mean, by session order: sessions share
  * days, so a date axis would stack them. Several series share one order.
  */
-export function trend(series: TrendSeries[], { width, colors }: ChartInput, domain?: number[]) {
+export function trend(
+	series: TrendSeries[],
+	{ width, colors }: ChartInput,
+	scale?: { domain: number[]; ticks: number[] }
+) {
+	const yTicks = scale?.ticks ?? 3;
 	const order = new Map<number, string>();
 	for (const s of series) for (const p of s.points) order.set(p.session_id, p.date);
 	const ids = [...order].sort(([a, da], [b, db]) => (da < db ? -1 : da > db ? 1 : a - b));
 	const index = new Map(ids.map(([id], i) => [id, i]));
 	const dates = ids.map(([, d]) => d);
-	const marks: Plot.Markish[] = [Plot.gridY({ stroke: colors.line, strokeOpacity: 1, ticks: 3 })];
+	const marks: Plot.Markish[] = [
+		Plot.gridY({ stroke: colors.line, strokeOpacity: 1, ticks: yTicks })
+	];
 	for (const s of series) {
 		const data = s.points.map((p) => ({ ...p, i: index.get(p.session_id)! }));
 		marks.push(
@@ -81,7 +90,15 @@ export function trend(series: TrendSeries[], { width, colors }: ChartInput, doma
 		marginRight: 20,
 		style: STYLE,
 		x: sessionAxis(dates),
-		y: { domain: domain ?? spread(series), nice: true, ticks: 3, tickSize: 0, label: null },
+		y: {
+			domain: scale?.domain ?? spread(series),
+			nice: true,
+			ticks: yTicks,
+			// A 1–5 score's ticks are whole: "3", not "3.0".
+			tickFormat: scale ? 'd' : undefined,
+			tickSize: 0,
+			label: null
+		},
 		marks
 	});
 }
