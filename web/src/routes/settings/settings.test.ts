@@ -75,6 +75,14 @@ test('sends only changed keys', async () => {
 	const save = await screen.findByRole('button', { name: 'Save' });
 	expect(save).toBeDisabled();
 
+	// A length the page can't parse stops at the field, with no PUT.
+	const target = screen.getByLabelText('Target');
+	await fireEvent.input(target, { target: { value: '1:75' } });
+	await fireEvent.click(save);
+	await vi.waitFor(() => expect(target).toHaveFocus());
+	expect(target).toHaveAccessibleDescription(/Write it as minutes and seconds/);
+	expect(puts()).toEqual([]);
+
 	await fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'high' } });
 	await fireEvent.input(screen.getByLabelText('Prep, in minutes'), { target: { value: '1.5' } });
 	await fireEvent.input(screen.getByLabelText('Target'), { target: { value: '2:30' } });

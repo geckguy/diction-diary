@@ -205,6 +205,7 @@
 							id="model"
 							bind:value={values.model}
 							onchange={() => edited('model')}
+							disabled={saving}
 							aria-invalid={errors.model !== undefined}
 							aria-describedby={described('model', 'coach-hint')}
 						>
@@ -218,6 +219,7 @@
 							id="effort"
 							bind:value={values.effort}
 							onchange={() => edited('effort')}
+							disabled={saving}
 							aria-invalid={errors.effort !== undefined}
 							aria-describedby={described('effort', 'coach-hint')}
 						>
@@ -242,6 +244,7 @@
 							autocomplete="off"
 							bind:value={values.prep_seconds}
 							oninput={() => edited('prep_seconds')}
+							disabled={saving}
 							aria-invalid={errors.prep_seconds !== undefined}
 							aria-describedby={described('prep_seconds', 'prep-hint')}
 						/>
@@ -262,6 +265,7 @@
 										autocomplete="off"
 										bind:value={values[key]}
 										oninput={() => edited(key)}
+										disabled={saving}
 										aria-invalid={errors[key] !== undefined}
 										aria-describedby={described(key, 'length-hint')}
 									/>
@@ -279,6 +283,7 @@
 							autocomplete="off"
 							bind:value={values.short_warning_seconds}
 							oninput={() => edited('short_warning_seconds')}
+							disabled={saving}
 							aria-invalid={errors.short_warning_seconds !== undefined}
 							aria-describedby={described('short_warning_seconds', 'warning-hint', 'length-hint')}
 						/>
@@ -362,9 +367,15 @@
 	select {
 		min-width: 12rem;
 	}
-	input:hover,
-	select:hover {
+	input:hover:not(:disabled),
+	select:hover:not(:disabled) {
 		border-color: var(--ink-2);
+	}
+	/* Held while a save is in flight, so nothing typed is lost to the new baseline. */
+	input:disabled,
+	select:disabled {
+		color: var(--ink-2);
+		cursor: progress;
 	}
 	input[aria-invalid='true'],
 	select[aria-invalid='true'] {
