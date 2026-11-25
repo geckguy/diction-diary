@@ -74,3 +74,10 @@ def test_bad_toml_is_config_error(tmp_path):
     p.write_text("port = = 1\n")
     with pytest.raises(ConfigError, match="config.toml"):
         load_config(p)
+
+
+def test_contradicting_lengths_rejected(tmp_path):
+    p = tmp_path / "config.toml"
+    p.write_text("min_record_seconds = 200\ntarget_record_seconds = 120\n")
+    with pytest.raises(ConfigError, match="fit together"):
+        load_config(p)

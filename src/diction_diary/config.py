@@ -32,6 +32,37 @@ _TOML_TYPES = {str: str, int: int, Path: str}
 _EFFORTS = ("low", "medium", "high", "xhigh", "max")
 EFFORTS = _EFFORTS
 
+# key -> (lowest, highest) for the int settings the UI can edit
+INT_RANGES = {
+    "prep_seconds": (0, 900),  # 0 hides Prep
+    "min_record_seconds": (10, 600),
+    "target_record_seconds": (10, 600),
+    "max_record_seconds": (30, 600),
+    "short_warning_seconds": (5, 600),  # also at most min_record_seconds
+}
+
+
+def _check_lengths(c: Config) -> None:
+    """Every ranged int is in range, and the recording lengths fit together."""
+    for key, (lo, hi) in INT_RANGES.items():
+        value = getattr(c, key)
+        if not lo <= value <= hi:
+            raise ConfigError(
+                f"config key {key!r} must be from {lo} to {hi}; got {value}"
+            )
+    if not (
+        c.short_warning_seconds
+        <= c.min_record_seconds
+        <= c.target_record_seconds
+        <= c.max_record_seconds
+    ):
+        raise ConfigError(
+            "config recording lengths must fit together: short_warning_seconds"
+            " <= min_record_seconds <= target_record_seconds <= max_record_seconds;"
+            f" got {c.short_warning_seconds}, {c.min_record_seconds},"
+            f" {c.target_record_seconds}, {c.max_record_seconds}"
+        )
+
 
 def load_config(path: Path | None) -> Config:
     """Return the defaults, overridden by any keys set in the TOML file at `path`."""
@@ -57,4 +88,6 @@ def load_config(path: Path | None) -> Config:
                 f"config key 'effort' must be one of {', '.join(_EFFORTS)}; got {value!r}"
             )
         overrides[key] = Path(value) if types[key] is Path else value
-    return replace(Config(), **overrides)
+    config = replace(Config(), **overrides)
+    _check_lengths(config)
+    return config

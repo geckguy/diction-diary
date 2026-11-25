@@ -9,19 +9,10 @@ sets them on the coach, which reads them for each review.
 import threading
 from dataclasses import asdict, dataclass, fields, replace
 
-from diction_diary.config import EFFORTS, Config
+from diction_diary.config import EFFORTS, INT_RANGES, Config
 from diction_diary.store.repo import Repo
 
 MODEL_CHOICES = ("opus", "sonnet", "haiku")
-
-# key -> (lowest, highest) for the int settings
-_INT_RANGES = {
-    "prep_seconds": (0, 900),  # 0 hides Prep
-    "min_record_seconds": (10, 600),
-    "target_record_seconds": (10, 600),
-    "max_record_seconds": (30, 600),
-    "short_warning_seconds": (5, 600),  # also at most min_record_seconds
-}
 
 
 _LENGTH_KEYS = (
@@ -159,7 +150,7 @@ class SettingsService:
             return isinstance(value, str) and value in self.model_choices()
         if key == "effort":
             return isinstance(value, str) and value in EFFORTS
-        lo, hi = _INT_RANGES[key]
+        lo, hi = INT_RANGES[key]
         return type(value) is int and lo <= value <= hi
 
 
