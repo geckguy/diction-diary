@@ -761,7 +761,9 @@ test('recording waits for health: Start and Space do nothing until the model is 
 	render(Page);
 	expect(await screen.findByText('Downloading the speech model: 42%')).toBeInTheDocument();
 	expect(screen.getByRole('region', { name: 'Health' })).toBeInTheDocument();
-	expect(screen.getByText('Recording is off until these checks pass.')).toBeInTheDocument();
+	expect(
+		screen.getByText('Recording needs ffmpeg, the data folder and the speech model.')
+	).toBeInTheDocument();
 	expect(button('Start speaking')).toBeDisabled();
 	expect(button('Prep first (1:00)')).toBeDisabled();
 	await key(' ');

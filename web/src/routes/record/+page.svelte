@@ -464,7 +464,7 @@
 			{#if showPanel && health.report !== null}
 				<section class="gate" aria-labelledby="getting-ready">
 					<h2 id="getting-ready" class="gate-title">Getting ready</h2>
-					<p class="text-ink-2">Recording is off until these checks pass.</p>
+					<p class="text-ink-2">Recording needs ffmpeg, the data folder and the speech model.</p>
 					<HealthPanel
 						report={health.report}
 						modelState={health.modelState}
