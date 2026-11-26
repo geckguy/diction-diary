@@ -66,7 +66,7 @@ def test_debug_routes_only_with_dev_fakes(tmp_path, repo):
     assert "/api/health" in without
     assert not [e for e in without if e.startswith("/api/_debug")]
     with_fakes = _endpoints(True, tmp_path, repo)
-    assert {"/api/_debug/upload-size", "/api/_debug/worker-alive"} <= with_fakes
+    assert "/api/_debug/worker-alive" in with_fakes
 
 
 def test_cli_config_errors_exit_cleanly(tmp_path, capsys):

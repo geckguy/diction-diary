@@ -158,12 +158,6 @@ def register(app: Robyn, deps) -> None:
 
     if deps.dev_fakes:
 
-        @app.post("/api/_debug/upload-size")
-        @_safe
-        def upload_size(request: Request):
-            # Robyn keys request.files by the uploaded file's name, not the form field.
-            return handlers.upload_size(request.files, request.form_data)
-
         @app.get("/api/_debug/worker-alive")
         @_safe
         def worker_alive(request: Request):

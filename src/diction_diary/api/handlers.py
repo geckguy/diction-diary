@@ -408,12 +408,5 @@ def put_settings(deps, body: str) -> dict:
 # Debug handlers, registered only with --dev-fakes.
 
 
-def upload_size(files: dict[str, bytes], form: dict[str, str]) -> dict:
-    return {
-        "bytes": sum(len(b) for b in files.values()),
-        "topic_id": form.get("topic_id"),
-    }
-
-
 def worker_alive(worker) -> dict:
     return {"alive": worker is not None and worker.is_alive()}
