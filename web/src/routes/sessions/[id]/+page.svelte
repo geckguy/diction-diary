@@ -279,13 +279,17 @@
 {/snippet}
 
 <div class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16">
+	<!-- Each branch has its own <main>, so each opens with the page's heading, as on
+	     Today; the topic sits under it. -->
 	{#if notFound}
 		<main class="pt-12">
+			<h1 class="sr-only">Session</h1>
 			<p class="mb-6">There is no session {idParam}.</p>
 			<Button href="/">Back to today</Button>
 		</main>
 	{:else if session === null}
 		<main class="pt-12">
+			<h1 class="sr-only">Session</h1>
 			{#if pollError !== null}
 				<p class="mb-4 border-l-2 border-accent pl-4">
 					{couldNot(pollError, 'load this session')} Trying again.
@@ -300,6 +304,7 @@
 		{@const shows = s.status === 'done' || s.status === 'coach_pending'}
 		<div class="spread" class:single={!shows}>
 			<main class="min-w-0 pt-12">
+				<h1 class="sr-only">Session</h1>
 				<p class="dateline">
 					<time datetime={s.date}>{longDate(s.date)}</time>
 					{#if s.attempt > 1}
@@ -309,7 +314,7 @@
 						{/if}
 					{/if}
 				</p>
-				<h1 class="topic">{s.topic?.prompt ?? `Session ${s.id}`}</h1>
+				<h2 class="topic">{s.topic?.prompt ?? `Session ${s.id}`}</h2>
 
 				{#if pollError !== null}
 					<p class="quiet">Lost touch with the server. Trying again.</p>

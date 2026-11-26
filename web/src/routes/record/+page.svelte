@@ -438,6 +438,9 @@
 </svelte:head>
 
 <main class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16" bind:this={main}>
+	<!-- The page's own heading, mounted whatever loads or fails, as on Today; the
+	     topic sits under it. -->
+	<h1 class="sr-only">Record</h1>
 	<p class="back"><a href="/">Back to today</a></p>
 	<!-- Always mounted, so a change is announced: a region added with its text often is not. -->
 	<p id="phase-status" class="sr-only" role="status">{announcement}</p>
@@ -452,7 +455,7 @@
 	{:else}
 		<div class="stage">
 			{#if parentId !== null}<p class="kicker">Try again</p>{/if}
-			{#if prompt !== null}<h1 class="topic">{prompt}</h1>{/if}
+			{#if prompt !== null}<h2 class="topic">{prompt}</h2>{/if}
 
 			{#if idle && health.error !== null}
 				<p class="note" role="alert">
