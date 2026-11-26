@@ -474,11 +474,8 @@
 						{:else if audioState === 'error'}
 							<p class="quiet">
 								The recording could not be loaded, so playback is off.
-								<button
-									type="button"
-									class="inline-action"
-									aria-label="Try again to load the recording"
-									onclick={reloadAudio}>Try again</button
+								<button type="button" class="inline-action" onclick={reloadAudio}
+									>Load the recording again</button
 								>
 							</p>
 						{/if}

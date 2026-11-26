@@ -512,15 +512,14 @@ test('narrow: the legend sits above Your words, the focus after the gist, the ru
 	expect(before(main, margin)).toBe(true);
 });
 
-test('a failed audio fetch offers Try again, which fetches it again', async () => {
+test('a failed audio fetch offers to load the recording again, which fetches it again', async () => {
 	audioFailures = 1;
 	render(Page);
 	await settle();
 	expect(audioGets()).toBe(1);
 	expect(document.querySelector('audio')).toBeNull();
 	expect(screen.getByText(/The recording could not be loaded/)).toBeInTheDocument();
-	const again = screen.getByRole('button', { name: /Try again/ });
-	expect(again).toHaveAccessibleName('Try again to load the recording');
+	const again = screen.getByRole('button', { name: 'Load the recording again' });
 	// the record-again link is a different control
 	expect(screen.getByRole('link', { name: 'Try again' })).toHaveAttribute(
 		'href',
@@ -535,11 +534,11 @@ test('a failed audio fetch offers Try again, which fetches it again', async () =
 	expect(screen.getByRole('button', { name: 'Hear it' })).toBeInTheDocument();
 });
 
-test('a missing recording (404) offers no Try again', async () => {
+test('a missing recording (404) offers no reload', async () => {
 	audioMissing = true;
 	render(Page);
 	await settle();
-	expect(screen.queryByRole('button', { name: /Try again/ })).toBeNull();
+	expect(screen.queryByRole('button', { name: 'Load the recording again' })).toBeNull();
 });
 
 test('poll errors back off after five in a row and reset on success', async () => {
