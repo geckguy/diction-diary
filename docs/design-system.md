@@ -169,7 +169,7 @@ With `href?: string` it renders a link styled as a button, which carries every o
 
 Variants:
 
-- `primary` is the ember button, kept for recording actions (Speak now, Start recording, Stop, Submit).
+- `primary` is the ember button, kept for recording actions (Start speaking, Start recording, Stop, Submit).
 - `secondary` is the everyday button.
 - `quiet` reads as an underlined link (Skip this topic, Redo).
 
@@ -186,6 +186,17 @@ Card is a `--surface` sheet with a `--line` border and `--r-md` radius. Use it s
 
 ```svelte
 <Card as="section" label="Rubric">…</Card>
+```
+
+### Chart
+
+`label: string` (the accessible name), `render: (o: { width: number; colors: Record<string, string> }) => SVGElement | HTMLElement`, `empty?: string`.
+
+Chart draws whatever the caller's `render` returns (Observable Plot on Stats) inside a box with `role="img"`, named by `label`. Plot itself stays out of the component. `render` gets the box's width, or 640 before the box has been measured, and the current theme's colours as resolved values keyed by token name without the `--` (`ink`, `accent`, `k-filler` and the rest of `CHART_TOKENS`), because SVG presentation attributes cannot use `var()`. Chart draws again when the box is resized, when `data-theme` changes and when the system colour scheme changes. With `empty` it shows that line of text instead of a chart.
+
+```svelte
+<Chart label="Fillers per minute, by day" render={drawFillers} />
+<Chart label="Fillers per minute, by day" render={drawFillers} empty="No sessions yet." />
 ```
 
 ### Highlight
