@@ -3,6 +3,7 @@ import { svelteTesting } from '@testing-library/svelte/vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
+import { proxyOrigin } from '#lib/proxy.ts';
 
 // The backend (Robyn) listens here. `serve` has no --port flag: the port comes from
 // config.toml. `make dev` (scripts/dev.sh) reads the `port = N` line of the --config
@@ -29,16 +30,18 @@ export default defineConfig({
 		proxy: {
 			'/api': {
 				target: BACKEND,
-				// The backend refuses any Host but its own, and any write whose Origin
-				// is not its own (DNS-rebinding and cross-site-post guard). Requests
-				// through this proxy come from the Vite page, so present them as
-				// same-origin to the backend.
+				// The backend refuses any Host but its own (the DNS-rebinding guard), so
+				// the Host is rewritten. It also refuses any write whose Origin is not
+				// its own (the cross-site-post guard): only the Vite page's own origin
+				// is presented as the backend's, and any other passes through, so the
+				// backend still refuses it. The Vite port is the one the request came
+				// in on, since Vite moves to the next port when 5173 is taken.
 				changeOrigin: true,
 				configure: (proxy) => {
-					proxy.on('proxyReq', (proxyReq) => {
-						if (proxyReq.getHeader('origin') !== undefined) {
-							proxyReq.setHeader('origin', BACKEND);
-						}
+					proxy.on('proxyReq', (proxyReq, req) => {
+						const origin = req.headers.origin;
+						const sent = proxyOrigin(origin, req.socket.localPort, BACKEND);
+						if (sent !== undefined && sent !== origin) proxyReq.setHeader('origin', sent);
 					});
 				}
 			}
