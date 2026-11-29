@@ -45,4 +45,8 @@ test('today → record → feedback', async ({ page, request }) => {
 
 	await page.goto('/history');
 	await expect(page.locator('tbody tr')).toHaveCount(1);
+
+	// One finished session is enough for Stats to draw a real chart.
+	await page.goto('/stats');
+	await expect(page.locator('[role="img"] svg').first()).toBeVisible();
 });

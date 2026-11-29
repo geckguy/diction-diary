@@ -1,14 +1,24 @@
 // Builds the app, then serves it from `diction-diary serve --dev-fakes` with a
 // scratch data_dir in a temp dir (never ./data). Returns the teardown.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	openSync,
+	rmSync,
+	writeFileSync
+} from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const HEALTH_TIMEOUT_MS = 60_000;
 const KILL_GRACE_MS = 3_000;
+// Where a failed setup leaves the server's log, since the temp dir goes.
+const KEPT_LOG = join(ROOT, 'web', 'test-results', 'server.log');
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -52,16 +62,18 @@ async function stopGroup(pid: number): Promise<void> {
 		} catch {
 			// gone between the check and the kill
 		}
-		while (groupAlive(pid)) await sleep(50);
+		// Bounded too: a group that outlives SIGKILL is left behind, not waited on.
+		const killUntil = Date.now() + KILL_GRACE_MS;
+		while (Date.now() < killUntil && groupAlive(pid)) await sleep(50);
 	}
 }
 
 /** Polls /api/health until it answers, failing early if the server exits. */
-async function waitForHealth(url: string, child: ChildProcess, log: string): Promise<void> {
+async function waitForHealth(url: string, child: ChildProcess): Promise<void> {
 	const until = Date.now() + HEALTH_TIMEOUT_MS;
 	while (Date.now() < until) {
 		if (child.exitCode !== null || child.signalCode !== null) {
-			throw new Error(`diction-diary exited before /api/health answered; see ${log}`);
+			throw new Error(`diction-diary exited before /api/health answered; see ${KEPT_LOG}`);
 		}
 		try {
 			const res = await fetch(`${url}/api/health`);
@@ -71,7 +83,7 @@ async function waitForHealth(url: string, child: ChildProcess, log: string): Pro
 		}
 		await sleep(250);
 	}
-	throw new Error(`/api/health did not answer within ${HEALTH_TIMEOUT_MS} ms; see ${log}`);
+	throw new Error(`/api/health did not answer within ${HEALTH_TIMEOUT_MS} ms; see ${KEPT_LOG}`);
 }
 
 export default async function globalSetup() {
@@ -79,8 +91,13 @@ export default async function globalSetup() {
 
 	const dir = mkdtempSync(join(tmpdir(), 'dd-e2e-'));
 	let child: ChildProcess | null = null;
-	const teardown = async () => {
+	const log = join(dir, 'server.log');
+	const teardown = async (keepLog = false) => {
 		if (child?.pid !== undefined) await stopGroup(child.pid);
+		if (keepLog && existsSync(log)) {
+			mkdirSync(dirname(KEPT_LOG), { recursive: true });
+			copyFileSync(log, KEPT_LOG);
+		}
 		rmSync(dir, { recursive: true, force: true });
 	};
 
@@ -125,7 +142,6 @@ export default async function globalSetup() {
 			wav
 		]);
 
-		const log = join(dir, 'server.log');
 		const out = openSync(log, 'a');
 		// Its own process group, so the teardown reaches uv and the server under it.
 		child = spawn('uv', ['run', 'diction-diary', 'serve', '--dev-fakes', '--config', config], {
@@ -135,13 +151,13 @@ export default async function globalSetup() {
 		});
 
 		const url = `http://127.0.0.1:${port}`;
-		await waitForHealth(url, child, log);
+		await waitForHealth(url, child);
 
 		process.env.DD_E2E_URL = url;
 		process.env.DD_E2E_WAV = wav;
 	} catch (e) {
-		await teardown();
+		await teardown(true);
 		throw e;
 	}
-	return teardown;
+	return () => teardown();
 }
