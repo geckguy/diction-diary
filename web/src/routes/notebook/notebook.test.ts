@@ -61,3 +61,20 @@ test('empty state', async () => {
 		await screen.findByText('Your coach starts this notebook after your first review.')
 	).toBeInTheDocument();
 });
+
+test('shows the newest ten versions until Show all', async () => {
+	notebook.versions = Array.from({ length: 12 }, (_, i) => ({
+		id: i + 1,
+		session_id: null,
+		created_at: `2026-11-${String(i + 1).padStart(2, '0')}T09:10:00+00:00`
+	}));
+	render(Page);
+	const showAll = await screen.findByRole('button', { name: 'Show all 12 versions' });
+	expect(screen.getAllByRole('button', { name: /2026/ })).toHaveLength(10);
+
+	await fireEvent.click(showAll);
+	const versions = screen.getAllByRole('button', { name: /2026/ });
+	expect(versions).toHaveLength(12);
+	expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+	await vi.waitFor(() => expect(versions[10]).toHaveFocus());
+});

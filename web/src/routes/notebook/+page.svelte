@@ -86,6 +86,23 @@
 	}
 
 	const onShow = $derived(shown?.id ?? latest);
+
+	/** The margin lists the newest ten until asked for the rest. */
+	const VISIBLE = 10;
+	let showAll = $state(false);
+	let listEl = $state<HTMLElement | null>(null);
+	const listed = $derived(
+		showAll || versions.findIndex((v) => v.id === onShow) >= VISIBLE
+			? versions
+			: versions.slice(0, VISIBLE)
+	);
+
+	async function revealAll() {
+		showAll = true;
+		// The button goes; keep focus on the first version it revealed.
+		await tick();
+		listEl?.querySelectorAll<HTMLElement>('.pick')[VISIBLE]?.focus();
+	}
 	const text = $derived(shown !== null ? shown.content : (notebook?.content ?? null));
 </script>
 
@@ -134,8 +151,8 @@
 		{#if versions.length > 0}
 			<aside class="margin" aria-label="Versions">
 				<MarginNote lead="Versions">
-					<ul class="versions">
-						{#each versions as v (v.id)}
+					<ul class="versions" bind:this={listEl}>
+						{#each listed as v (v.id)}
 							<li>
 								<button
 									type="button"
@@ -152,6 +169,11 @@
 							</li>
 						{/each}
 					</ul>
+					{#if versions.length > VISIBLE && !showAll}
+						<Button variant="quiet" class="show-all" onclick={revealAll}
+							>Show all {versions.length} versions</Button
+						>
+					{/if}
 				</MarginNote>
 			</aside>
 		{/if}
@@ -234,6 +256,11 @@
 	.pick[aria-current] {
 		font-weight: 600;
 		text-decoration: none;
+	}
+	/* A quiet button at the margin's size, so it reads with the dates above it. */
+	.margin :global(.btn.show-all) {
+		margin-top: var(--space-1);
+		font-size: inherit;
 	}
 	.now {
 		font-size: var(--step--2);
