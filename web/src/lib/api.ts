@@ -74,6 +74,8 @@ export type TodayView = {
 	topic: Topic;
 	last_focus: Focus | null;
 	streak: Streak;
+	/** The diary's day number: days with a finished session before today, plus one. */
+	entry: number;
 	sessions_today: Session[];
 };
 

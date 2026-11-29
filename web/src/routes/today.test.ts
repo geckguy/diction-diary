@@ -90,6 +90,7 @@ const view = (over: Partial<TodayView> = {}): TodayView => ({
 		from_date: '2026-11-23'
 	},
 	streak: { current: 6, longest: 11 },
+	entry: 7,
 	sessions_today: [],
 	...over
 });
@@ -98,7 +99,7 @@ type Server = {
 	health: HealthCheck[];
 	today: TodayView;
 	skipped: TodayView;
-	done: number;
+	sessions: number;
 	prep: number;
 	modelLoad: () => Response;
 	healthFails: null | 'internal' | 'network';
@@ -115,7 +116,7 @@ function stub(over: Partial<Server> = {}) {
 		health: allGood,
 		today: view(),
 		skipped: view({ topic: story }),
-		done: 6,
+		sessions: 6,
 		prep: 60,
 		modelLoad: () => json({ state: 'loading' }, 202),
 		healthFails: null,
@@ -135,7 +136,7 @@ function stub(over: Partial<Server> = {}) {
 		}
 		if (path === '/api/today') return json(server.today);
 		if (path === '/api/sessions')
-			return json({ items: [], total: server.done, page: 1, per_page: 1 });
+			return json({ items: [], total: server.sessions, page: 1, per_page: 1 });
 		if (path === '/api/settings') {
 			return json({
 				settings: {
@@ -186,9 +187,7 @@ test('renders prompt, tags and primer for new topics', async () => {
 	expect(screen.getByText('An explanation, on nature and environment')).toBeInTheDocument();
 	expect(screen.getByText('New to you')).toBeInTheDocument();
 	expect(screen.getByText(fresh.primer!)).toBeInTheDocument();
-	expect(screen.getByText('Entry 7')).toBeInTheDocument();
 	expect(screen.getByText('Tuesday 24 November')).toHaveAttribute('datetime', '2026-11-24');
-	expect(urls()).toContain('/api/sessions?status=done&per_page=1');
 });
 
 test('a known topic has no primer and the article follows the format', async () => {
@@ -350,8 +349,29 @@ test("lists today's sessions with links", async () => {
 	expect(byText('best 11')).toBeInTheDocument();
 });
 
+test('the dateline shows the entry; a retry of another day heads its take', async () => {
+	stub({
+		today: view({
+			sessions_today: [session(20, 'done', 2, 9, '10:00'), session(21, 'done', 3, 20, '10:05')]
+		}),
+		sessions: 2
+	});
+	render(Page);
+	const list = await screen.findByRole('list', { name: 'Today’s sessions' });
+	expect(screen.getByText('Entry 7')).toBeInTheDocument();
+	expect(
+		within(list)
+			.getAllByRole('link')
+			.map((a) => a.textContent?.replace(/\s+/g, ' ').trim())
+	).toEqual(['Take 1 · Retry 10:00 Done', 'Retry 2 10:05 Done']);
+	expect(urls()).not.toContain('/api/sessions?status=done&per_page=1');
+});
+
 test('first-day empty state: no focus note, streak 0 copy', async () => {
-	stub({ today: view({ last_focus: null, streak: { current: 0, longest: 0 } }), done: 0 });
+	stub({
+		today: view({ last_focus: null, streak: { current: 0, longest: 0 }, entry: 1 }),
+		sessions: 0
+	});
 	render(Page);
 	expect(await screen.findByText('Entry 1')).toBeInTheDocument();
 	expect(screen.queryByText('Yesterday’s focus')).toBeNull();

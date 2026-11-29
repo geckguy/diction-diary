@@ -89,6 +89,19 @@ def test_view_has_streak_and_sessions_today(svc, repo):
     assert [s.id for s in view.sessions_today] == [t]
 
 
+def test_entry_counts_days_before_today(svc, repo):
+    assert svc.get_today().entry == 1
+    for day, name, status in [
+        (D - timedelta(days=1), "y1", SessionStatus.DONE),
+        (D - timedelta(days=1), "y2", SessionStatus.DONE),
+        (D, "t", SessionStatus.DONE),
+        (D - timedelta(days=2), "f", SessionStatus.FAILED),
+    ]:
+        sid = repo.create_session(day, "t0001", 1, None, f"{name}.webm")
+        repo.set_status(sid, status)
+    assert svc.get_today().entry == 2
+
+
 def test_concurrent_first_requests_agree_with_slow_log(svc, repo, monkeypatch):
     # Widen the read-then-write window so a missing service lock shows up reliably.
     read = repo.topic_log

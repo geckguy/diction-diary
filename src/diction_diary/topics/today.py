@@ -1,4 +1,4 @@
-"""The day's topic, yesterday's focus, the streak and today's sessions.
+"""The day's topic, yesterday's focus, the streak, the entry and today's sessions.
 
 "Today" is whatever the injected clock says: a local date, never UTC.
 """
@@ -29,6 +29,9 @@ class TodayView:
     topic: Topic
     last_focus: Focus | None
     streak: Streak
+    # The diary's day number: days with a finished session before today, plus one.
+    # It holds across today's takes.
+    entry: int
     sessions_today: list[Session]
 
 
@@ -120,10 +123,12 @@ class TodayService:
         return topic
 
     def _view(self, today: date, topic: Topic) -> TodayView:
+        completed = self.repo.completed_dates()
         return TodayView(
             date=today,
             topic=topic,
             last_focus=self.repo.last_focus_before(today),
-            streak=compute_streak(self.repo.completed_dates(), today),
+            streak=compute_streak(completed, today),
+            entry=len({d for d in completed if d < today}) + 1,
             sessions_today=self.repo.sessions_on(today),
         )

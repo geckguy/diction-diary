@@ -1,6 +1,6 @@
 import httpx
 
-KEYS = {"date", "topic", "last_focus", "streak", "sessions_today"}
+KEYS = {"date", "topic", "last_focus", "streak", "entry", "sessions_today"}
 
 
 def test_today_and_skip(live_server):

@@ -25,8 +25,6 @@
 
 	let today = $state<TodayView | null>(null);
 	let todayError = $state<string | null>(null);
-	/** Done sessions so far; today's entry is the next one. */
-	let doneCount = $state<number | null>(null);
 	/** Sessions of any status, ever; null until it loads, and when it fails. */
 	let sessionCount = $state<number | null>(null);
 	/** null until settings load, and when they fail: Prep then stays hidden. */
@@ -52,10 +50,6 @@
 
 	$effect(() => {
 		loadToday();
-		listSessions({ status: 'done', per_page: 1 }).then(
-			(list) => (doneCount = list.total),
-			() => (doneCount = null)
-		);
 		listSessions({ per_page: 1 }).then(
 			(list) => (sessionCount = list.total),
 			() => (sessionCount = null)
@@ -219,7 +213,7 @@
 				{:else}
 					<p class="dateline">
 						<time datetime={today.date}>{longDate(today.date)}</time>
-						{#if doneCount !== null}<span>Entry {doneCount + 1}</span>{/if}
+						<span>Entry {today.entry}</span>
 					</p>
 					<h2 class="topic">{today.topic.prompt}</h2>
 					<p class="meta">{meta(today.topic.format, today.topic.domain)}</p>
@@ -289,11 +283,16 @@
 						<ul class="sessions" aria-labelledby="today-sessions">
 							{#each takes as g, i (g.head.id)}
 								<li>
-									{@render take(g.head, `Take ${i + 1}`)}
+									{@render take(
+										g.head,
+										g.head.attempt > 1
+											? `Take ${i + 1} · ${attemptLabel(g.head.attempt)}`
+											: `Take ${i + 1}`
+									)}
 									{#if g.retries.length > 0}
 										<ul class="sessions retries">
-											{#each g.retries as r, j (r.id)}
-												<li>{@render take(r, attemptLabel(j + 2))}</li>
+											{#each g.retries as r (r.id)}
+												<li>{@render take(r, attemptLabel(r.attempt))}</li>
 											{/each}
 										</ul>
 									{/if}

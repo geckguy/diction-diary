@@ -45,6 +45,7 @@ const today: TodayView = {
 	topic,
 	last_focus: null,
 	streak: { current: 0, longest: 0 },
+	entry: 1,
 	sessions_today: []
 };
 
