@@ -415,8 +415,8 @@
 				{:else}
 					<p class="caption">Uses per minute in each session, on one scale.</p>
 					<div class="grid">
-						<!-- Keyed by term: the payload lists each term once, under one kind. -->
-						{#each top as t (t.term)}
+						<!-- Keyed by kind and term: a filler and a hedge can share a term. -->
+						{#each top as t (`${t.kind}:${t.term}`)}
 							<figure class="multiple">
 								<figcaption class="term-head">
 									<h3>{t.term}</h3>
@@ -461,7 +461,7 @@
 								<p class="teach">No word has dropped out of your first five sessions yet.</p>
 							{:else}
 								<ul class="terms" aria-labelledby="retired">
-									{#each s.fillers.retired as e (e.term)}
+									{#each s.fillers.retired as e (`${e.kind}:${e.term}`)}
 										<li>
 											<span class="word">{e.term}</span>
 											<span class="detail"
@@ -480,7 +480,7 @@
 								</p>
 							{:else}
 								<ul class="terms" aria-labelledby="rising">
-									{#each s.fillers.rising as e (e.term)}
+									{#each s.fillers.rising as e (`${e.kind}:${e.term}`)}
 										<li>
 											<span class="word">{e.term}</span>
 											<span class="detail"

@@ -124,6 +124,17 @@ def _parent(deps, raw: str | None):
     return parent
 
 
+def sweep_uploads(audio_dir: Path) -> int:
+    """Removes the temp files a crash mid-upload left behind; returns how many."""
+    if not audio_dir.is_dir():
+        return 0
+    removed = 0
+    for tmp in audio_dir.glob(".upload-*"):
+        tmp.unlink(missing_ok=True)
+        removed += 1
+    return removed
+
+
 def create_session(deps, files: dict[str, bytes], form: dict[str, str]):
     """POST /api/sessions. `files` is Robyn's dict keyed by uploaded filename."""
     if len(files) != 1:

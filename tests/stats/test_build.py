@@ -177,8 +177,12 @@ def test_retired_and_rising_rules(repo):
     late = [{"literally": 1, "like": 1}, {"literally": 2}, {}, {}, {"like": 1}]
     _filler_sessions(repo, early + middle + late)
     f = build_stats(repo, BANK, TODAY, "3m")["fillers"]
-    assert f["retired"] == [{"term": "basically", "before": 3, "after": 0}]
-    assert f["rising"] == [{"term": "literally", "before": 0, "after": 3}]
+    assert f["retired"] == [
+        {"term": "basically", "kind": "filler", "before": 3, "after": 0}
+    ]
+    assert f["rising"] == [
+        {"term": "literally", "kind": "filler", "before": 0, "after": 3}
+    ]
 
 
 def test_retired_needs_ten_sessions(repo):
@@ -223,6 +227,18 @@ def test_rejected_findings_not_counted(repo):
         "maybe": "hedge",
         "you know": "filler",
     }
+
+
+def test_filler_and_hedge_with_one_term_stay_apart(repo):
+    sid = _session(repo, TODAY, python={"speaking_time_s": 60.0})
+    repo.replace_findings(
+        sid, "python", [_filler("like", None), _filler("like", None, kind="hedge")]
+    )
+    terms = build_stats(repo, BANK, TODAY, "2w")["fillers"]["terms"]
+    assert sorted((t["term"], t["kind"], t["points"][0]["count"]) for t in terms) == [
+        ("like", "filler", 1),
+        ("like", "hedge", 1),
+    ]
 
 
 def test_overused_needs_three_sessions(repo):

@@ -285,8 +285,8 @@ export type Stats = {
 			points: { session_id: number; date: string; count: number; per_min: number | null }[];
 		}[];
 		/** Both empty with fewer than 10 sessions in range. */
-		retired: { term: string; before: number; after: number }[];
-		rising: { term: string; before: number; after: number }[];
+		retired: { term: string; kind: string; before: number; after: number }[];
+		rising: { term: string; kind: string; before: number; after: number }[];
 	};
 	vocabulary: {
 		first_time_words: { word: string; date: string; session_id: number }[];

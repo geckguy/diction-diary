@@ -99,7 +99,7 @@ test('range switch refetches and updates URL', async () => {
 
 test('retired list renders terms, and change notes read by kind of metric', async () => {
 	stats.overview.total_sessions = 12;
-	stats.fillers.retired = [{ term: 'maybe', before: 23, after: 0 }];
+	stats.fillers.retired = [{ term: 'maybe', kind: 'hedge', before: 23, after: 0 }];
 	stats.trends.change = {
 		wpm: { first: 100, last: 120, n: 12 },
 		rubric_clarity: { first: 2.5, last: 4.4, n: 12 }

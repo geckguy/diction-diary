@@ -9,6 +9,7 @@ from robyn import Robyn
 from robyn.argument_parser import Config as RobynConfig
 
 from diction_diary.api import routes
+from diction_diary.api.handlers import sweep_uploads
 from diction_diary.coach.base import CoachProvider
 from diction_diary.config import Config
 from diction_diary.health import LoginProbe, SkippedLoginProbe
@@ -66,6 +67,7 @@ def build_app(deps: AppDeps) -> Robyn:
 
     def on_startup() -> None:
         # Robyn keeps one startup handler per event, so everything starts here.
+        sweep_uploads(deps.config.data_dir / "audio")  # before any new upload
         if worker is not None:
             worker.start()  # also re-queues sessions left mid-pipeline
         probe.start()

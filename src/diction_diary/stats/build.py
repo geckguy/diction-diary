@@ -171,24 +171,26 @@ def _fillers(
     metrics_of: dict[int, Metrics],
 ) -> dict:
     """Per-term counts of fillers and hedges for every session in range."""
-    kind_of: dict[str, str] = {}
-    counts: list[dict[str, int]] = []
+    # Keyed by (kind, term): a filler and a hedge can share a term.
+    keys: set[tuple[str, str]] = set()
+    counts: list[dict[tuple[str, str], int]] = []
     for s in sessions:
-        c: dict[str, int] = defaultdict(int)
+        c: dict[tuple[str, str], int] = defaultdict(int)
         for f in findings_of.get(s.id, []):
             term = _term(f)
             if term and f.kind in USAGE_KINDS and counts_as_usage(f):
-                kind_of.setdefault(term, f.kind)
-                c[term] += 1
+                keys.add((f.kind, term))
+                c[f.kind, term] += 1
         counts.append(c)
 
-    totals = {t: sum(c.get(t, 0) for c in counts) for t in kind_of}
+    totals = {k: sum(c.get(k, 0) for c in counts) for k in keys}
     terms = []
-    for term in sorted(kind_of, key=lambda t: (-totals[t], t)):
+    for key in sorted(keys, key=lambda k: (-totals[k], k[1], k[0])):
+        kind, term = key
         points = []
         for s, c in zip(sessions, counts, strict=True):
             speaking = metrics_of[s.id].get("python", {}).get("speaking_time_s")
-            n = c.get(term, 0)
+            n = c.get(key, 0)
             points.append(
                 {
                     **_ref(s),
@@ -198,21 +200,22 @@ def _fillers(
                     else None,
                 }
             )
-        terms.append({"term": term, "kind": kind_of[term], "points": points})
+        terms.append({"term": term, "kind": kind, "points": points})
 
     retired: list[dict] = []
     rising: list[dict] = []
     if len(sessions) >= TURNOVER_MIN_SESSIONS:
-        for term in kind_of:
-            before = sum(c.get(term, 0) for c in counts[:TURNOVER_WINDOW])
-            after = sum(c.get(term, 0) for c in counts[-TURNOVER_WINDOW:])
-            entry = {"term": term, "before": before, "after": after}
+        for key in keys:
+            kind, term = key
+            before = sum(c.get(key, 0) for c in counts[:TURNOVER_WINDOW])
+            after = sum(c.get(key, 0) for c in counts[-TURNOVER_WINDOW:])
+            entry = {"term": term, "kind": kind, "before": before, "after": after}
             if before >= TURNOVER_MIN_COUNT and after == 0:
                 retired.append(entry)
             elif before == 0 and after >= TURNOVER_MIN_COUNT:
                 rising.append(entry)
-        retired.sort(key=lambda e: (-e["before"], e["term"]))
-        rising.sort(key=lambda e: (-e["after"], e["term"]))
+        retired.sort(key=lambda e: (-e["before"], e["term"], e["kind"]))
+        rising.sort(key=lambda e: (-e["after"], e["term"], e["kind"]))
     return {"terms": terms, "retired": retired, "rising": rising}
 
 

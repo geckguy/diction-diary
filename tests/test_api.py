@@ -172,6 +172,21 @@ def test_startup_handler_starts_the_worker_and_the_probe(tmp_path, repo):
     assert worker_alive(None) == {"alive": False}
 
 
+def test_startup_sweeps_orphan_uploads(tmp_path, repo):
+    from robyn.events import Events
+
+    deps = _deps(tmp_path, repo, dev_fakes=True)
+    deps.login_probe = type("Probe", (), {"start": lambda self: None})()
+    app = build_app(deps)
+    app.event_handlers[Events.STARTUP].handler()  # a fresh folder: no audio/
+    audio = tmp_path / "audio"
+    audio.mkdir()
+    (audio / ".upload-abc.webm").write_bytes(b"x")
+    (audio / "2026-11-09_s0001.webm").write_bytes(b"x")
+    app.event_handlers[Events.STARTUP].handler()
+    assert [p.name for p in audio.iterdir()] == ["2026-11-09_s0001.webm"]
+
+
 def test_handler_exceptions_become_json_500():
     from types import SimpleNamespace
 
