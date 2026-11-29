@@ -158,7 +158,7 @@
 			     topic's headings sit under it whatever loads first. -->
 			<h1 class="sr-only">Today</h1>
 			{#if health.error !== null}
-				<p class="mb-6 border-l-2 border-accent pl-4">
+				<p class="notice mb-6">
 					{health.error === NETWORK_ERROR
 						? 'Could not reach the server.'
 						: 'The server could not check health.'}
@@ -176,7 +176,7 @@
 						onretrymodel={() => health.retryModel()}
 					/>
 					{#if health.modelRetryError !== null && health.modelState === 'error'}
-						<p class="mt-4 border-l-2 border-accent pl-4">
+						<p class="notice mt-4">
 							{couldNot(health.modelRetryError, 'restart the model load')}
 						</p>
 					{/if}
@@ -193,7 +193,7 @@
 
 				{#if today === null || !healthKnown}
 					{#if todayError !== null}
-						<p class="mb-4 border-l-2 border-accent pl-4">
+						<p class="notice mb-4">
 							{todayError}
 						</p>
 						<Button onclick={loadToday}>Try again</Button>
@@ -233,7 +233,7 @@
 						{#if canStart}<span class="hint"><kbd>Space</kbd> to start speaking</span>{/if}
 					</div>
 					{#if skipError !== null}
-						<p class="mt-4 border-l-2 border-accent pl-4">{skipError}</p>
+						<p class="notice mt-4">{skipError}</p>
 					{/if}
 
 					{#if health.coachWarning}
@@ -373,8 +373,8 @@
 	.streak {
 		color: var(--ink-2);
 	}
-	/* Big numbers are display figures, which keep tabular and lining figures;
-	   Newsreader's own are proportional, so the small ones stay in the text face. */
+	/* Big numbers are display figures (the Display Figures Rule): Young Serif, tabular
+	   and lining. Small figures stay in Newsreader, which ships tnum, as tabular-nums. */
 	.big {
 		font-family: var(--face-display);
 		font-size: var(--step-3);

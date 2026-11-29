@@ -94,11 +94,16 @@ export default async function globalSetup() {
 	const log = join(dir, 'server.log');
 	const teardown = async (keepLog = false) => {
 		if (child?.pid !== undefined) await stopGroup(child.pid);
-		if (keepLog && existsSync(log)) {
-			mkdirSync(dirname(KEPT_LOG), { recursive: true });
-			copyFileSync(log, KEPT_LOG);
+		try {
+			if (keepLog && existsSync(log)) {
+				mkdirSync(dirname(KEPT_LOG), { recursive: true });
+				copyFileSync(log, KEPT_LOG);
+			}
+		} catch {
+			// Best effort: a failed copy must not mask the setup error the caller rethrows.
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
 		}
-		rmSync(dir, { recursive: true, force: true });
 	};
 
 	try {

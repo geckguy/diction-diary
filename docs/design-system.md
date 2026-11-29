@@ -9,6 +9,8 @@ Everything lives in two places:
 
 `web/src/routes/layout.css` imports the tokens and maps them into Tailwind v4 with `@theme inline`. Utilities such as `bg-surface`, `text-ink-2`, `border-line`, `font-serif` and `text-step-1` therefore follow the theme. Screens use only these tokens and components; there are no raw hex values in screen code.
 
+`layout.css` also holds four shared screen classes: `.notice`, a line that needs attention (a failed load or save) with an ember rule on its left; `.teach`, a teaching line that says what a section will show or why it is empty; and `.field-label` and `.field-input`, the label and input or select of a form field (History's filters, Settings). They are global and sit outside any layer, so a screen's own scoped rule still wins where it differs. They set no margins; each screen keeps its own. Because they are global, a screen or component must not reuse these names for anything else; a scoped rule may only add to them, as Feedback's notice blocks add a grid and a bottom margin. Chart's empty state takes its colour and measure from the global `.teach`, so it relies on `layout.css` being loaded, as it always is inside the app.
+
 ## Theme
 
 - **System by default.** Dark follows `prefers-color-scheme`.
