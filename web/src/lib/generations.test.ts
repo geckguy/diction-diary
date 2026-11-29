@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { generations } from './latest.ts';
+import { generations } from './generations.ts';
 
 test('only the newest request is current', () => {
 	const gens = generations();

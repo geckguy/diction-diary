@@ -169,12 +169,12 @@ With `href?: string` it renders a link styled as a button, which carries every o
 
 Variants:
 
-- `primary` is the ember button, kept for recording actions (Start speaking, Start recording, Stop, Submit).
+- `primary` is the ember button, kept for recording actions (Start speaking, Stop, Submit).
 - `secondary` is the everyday button.
 - `quiet` reads as an underlined link (Skip this topic, Redo).
 
 ```svelte
-<Button variant="primary" recording onclick={start}>Start recording</Button>
+<Button variant="primary" recording onclick={start}>Start speaking</Button>
 <Button variant="quiet" onclick={skip}>Skip this topic</Button>
 ```
 

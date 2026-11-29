@@ -3,9 +3,9 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { getStats, type Stats, type StatsRange } from '#lib/api.ts';
-	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { couldNot } from '#lib/errors.ts';
 	import { day, domainLabel, localDate, words } from '#lib/labels.ts';
-	import { generations } from '#lib/today/latest.ts';
+	import { generations } from '#lib/generations.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Chart from '#lib/ui/Chart.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
@@ -50,10 +50,7 @@
 			if (current()) stats = next;
 		} catch (e) {
 			if (current()) {
-				error =
-					message(e) === NETWORK_ERROR
-						? 'Could not reach the server.'
-						: 'Could not load your stats.';
+				error = couldNot(e, 'load your stats');
 				// Another range's figures would read as this one's: show only the error.
 				if (stats !== null && stats.range !== r) stats = null;
 			}

@@ -12,13 +12,13 @@
 	import { ownsKey } from '#lib/keys.ts';
 	import { couldNot, NETWORK_ERROR } from '#lib/errors.ts';
 	import { createHealth } from '#lib/health.svelte.ts';
-	import { attemptLabel } from '#lib/labels.ts';
+	import { attemptLabel, longDate } from '#lib/labels.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
 	import { mmss } from '#lib/ui/kinds.ts';
 	import { STATUS } from '#lib/status.ts';
-	import { generations } from '#lib/today/latest.ts';
+	import { generations } from '#lib/generations.ts';
 	import { groupTakes } from '#lib/today/takes.ts';
 
 	const health = createHealth();
@@ -86,16 +86,6 @@
 	/** No session ever, of any status: the topic explains what a session gives you. */
 	const firstSession = $derived(sessionCount === 0);
 	const takes = $derived(today === null ? [] : groupTakes(today.sessions_today));
-
-	/** "Tuesday 24 November", read as a local date (a bare ISO date parses as UTC). */
-	function longDate(iso: string): string {
-		const [y, m, d] = iso.split('-').map(Number);
-		return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
-			weekday: 'long',
-			day: 'numeric',
-			month: 'long'
-		});
-	}
 
 	/** Each format as a noun phrase; an unknown one falls back to its words. */
 	const FORMAT_PHRASE: Record<string, string> = {

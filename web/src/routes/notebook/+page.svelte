@@ -6,8 +6,8 @@
 		type Notebook,
 		type NotebookVersion
 	} from '#lib/api.ts';
-	import { message, NETWORK_ERROR } from '#lib/errors.ts';
-	import { generations } from '#lib/today/latest.ts';
+	import { couldNot } from '#lib/errors.ts';
+	import { generations } from '#lib/generations.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import MarginNote from '#lib/ui/MarginNote.svelte';
 
@@ -20,15 +20,13 @@
 	let versionError = $state<string | null>(null);
 
 	const gens = generations();
-	const why = (e: unknown, what: string) =>
-		message(e) === NETWORK_ERROR ? 'Could not reach the server.' : `Could not load ${what}.`;
 
 	async function load() {
 		error = null;
 		try {
 			notebook = await getNotebook();
 		} catch (e) {
-			error = why(e, 'the notebook');
+			error = couldNot(e, 'load the notebook');
 		}
 	}
 	$effect(() => {
@@ -55,7 +53,7 @@
 				wanted = null;
 			}
 		} catch (e) {
-			if (current()) versionError = why(e, 'that version');
+			if (current()) versionError = couldNot(e, 'load that version');
 		}
 	}
 

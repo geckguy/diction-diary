@@ -7,9 +7,9 @@
 		type Settings,
 		type SettingsResponse
 	} from '#lib/api.ts';
-	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { couldNot } from '#lib/errors.ts';
 	import { effortLabel, words } from '#lib/labels.ts';
-	import { generations } from '#lib/today/latest.ts';
+	import { generations } from '#lib/generations.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import { mmss } from '#lib/ui/kinds.ts';
@@ -98,8 +98,6 @@
 	);
 
 	const gens = generations();
-	const why = (e: unknown, what: string) =>
-		message(e) === NETWORK_ERROR ? 'Could not reach the server.' : `Could not ${what}.`;
 
 	function baseline(res: SettingsResponse) {
 		data = res;
@@ -114,7 +112,7 @@
 			const res = await getSettings();
 			if (current()) baseline(res);
 		} catch (e) {
-			if (current()) loadError = why(e, 'load your settings');
+			if (current()) loadError = couldNot(e, 'load your settings');
 		}
 	}
 	$effect(() => {
@@ -168,7 +166,7 @@
 				next = null;
 				focus(err.field);
 			} else {
-				saveError = why(err, 'save your settings');
+				saveError = couldNot(err, 'save your settings');
 			}
 		} finally {
 			saving = false;

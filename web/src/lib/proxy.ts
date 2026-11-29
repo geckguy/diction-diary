@@ -14,6 +14,10 @@ export function proxyOrigin(
 	backend: string
 ): string | undefined {
 	if (origin === undefined || vitePort === undefined) return origin;
-	const own = [`http://localhost:${vitePort}`, `http://127.0.0.1:${vitePort}`];
+	const own = [
+		`http://localhost:${vitePort}`,
+		`http://127.0.0.1:${vitePort}`,
+		`http://[::1]:${vitePort}`
+	];
 	return own.includes(origin) ? backend : origin;
 }

@@ -16,7 +16,7 @@
 	import { segments } from '#lib/feedback/marks.ts';
 	import { coachNotes } from '#lib/feedback/notes.ts';
 	import { POLL_MS, pollDelay } from '#lib/feedback/poll.ts';
-	import { attemptLabel } from '#lib/labels.ts';
+	import { attemptLabel, longDate } from '#lib/labels.ts';
 	import Transcript from '#lib/feedback/Transcript.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -243,16 +243,6 @@
 		transcribing: 'Transcribing',
 		analysing: 'Analysing and reviewing'
 	};
-
-	/** "Tuesday 24 November", read as a local date (a bare ISO date parses as UTC). */
-	function longDate(iso: string): string {
-		const [y, m, d] = iso.split('-').map(Number);
-		return new Date(y, m - 1, d).toLocaleDateString('en-GB', {
-			weekday: 'long',
-			day: 'numeric',
-			month: 'long'
-		});
-	}
 
 	const fixed1 = (n: number) => n.toFixed(1);
 </script>

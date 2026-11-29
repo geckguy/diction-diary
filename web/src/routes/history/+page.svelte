@@ -9,11 +9,11 @@
 		type SessionQuery,
 		type SessionStatus
 	} from '#lib/api.ts';
-	import { message, NETWORK_ERROR } from '#lib/errors.ts';
+	import { couldNot } from '#lib/errors.ts';
 	import { attemptLabel, day, domainLabel, words } from '#lib/labels.ts';
 	import { STATUS } from '#lib/status.ts';
 	import { DOMAINS, FORMATS } from '#lib/topics.ts';
-	import { generations } from '#lib/today/latest.ts';
+	import { generations } from '#lib/generations.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
@@ -133,10 +133,7 @@
 			}
 		} catch (e) {
 			if (!current()) return;
-			error =
-				message(e) === NETWORK_ERROR
-					? 'Could not reach the server.'
-					: 'Could not load your sessions.';
+			error = couldNot(e, 'load your sessions');
 			// Another query's rows would read as this one's under the new controls.
 			if (serialize(q) !== listFor) {
 				const inMain = document.activeElement?.closest('main') != null;

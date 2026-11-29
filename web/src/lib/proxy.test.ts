@@ -11,3 +11,7 @@ test('only the Vite page’s own origin is rewritten; any other passes through',
 	}
 	expect(proxyOrigin(undefined, 5173, BACKEND)).toBeUndefined();
 });
+
+test('the Vite page reached over IPv6 loopback is rewritten too', () => {
+	expect(proxyOrigin('http://[::1]:5173', 5173, BACKEND)).toBe(BACKEND);
+});

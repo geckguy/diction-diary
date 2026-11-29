@@ -28,6 +28,15 @@ export function localDate(iso: string): Date {
 	return new Date(y, m - 1, d);
 }
 
+/** "Tuesday 24 November". */
+export function longDate(iso: string): string {
+	return localDate(iso).toLocaleDateString('en-GB', {
+		weekday: 'long',
+		day: 'numeric',
+		month: 'long'
+	});
+}
+
 /** "24 Nov 2026", or "24 Nov" with `year: false`. */
 export function day(iso: string, { year = true } = {}): string {
 	return localDate(iso).toLocaleDateString('en-GB', {
