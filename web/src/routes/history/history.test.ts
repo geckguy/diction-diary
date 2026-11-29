@@ -107,3 +107,20 @@ test('empty state', async () => {
 	).toBeInTheDocument();
 	expect(screen.queryByRole('table')).toBeNull();
 });
+
+test('clearing filters on an empty page never shows the no-sessions line', async () => {
+	page.url = new URL('http://127.0.0.1/history?format=story');
+	list = { items: [], total: 0, page: 1, per_page: 25 };
+	render(Page);
+	await screen.findByText('No sessions match these filters.');
+
+	let release!: (r: Response) => void;
+	fetch.mockReturnValueOnce(new Promise<Response>((r) => (release = r)));
+	await fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+	await vi.waitFor(() => expect(requests().at(-1)).not.toContain('format'));
+	expect(screen.queryByText(/No sessions yet/)).toBeNull();
+
+	release(json({ items: [item(7), item(6)], total: 2, page: 1, per_page: 25 }));
+	await screen.findByText('1–2 of 2');
+	expect(screen.queryByText(/No sessions yet/)).toBeNull();
+});

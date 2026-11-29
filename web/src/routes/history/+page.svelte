@@ -12,6 +12,7 @@
 	import { message, NETWORK_ERROR } from '#lib/errors.ts';
 	import { attemptLabel, day, domainLabel, words } from '#lib/labels.ts';
 	import { STATUS } from '#lib/status.ts';
+	import { DOMAINS, FORMATS } from '#lib/topics.ts';
 	import { generations } from '#lib/today/latest.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Icon from '#lib/ui/Icon.svelte';
@@ -20,26 +21,6 @@
 
 	const PER_PAGE = 25;
 
-	// The topic bank's formats and domains (diction_diary/topics/bank.py). No
-	// endpoint lists them, and the backend refuses any other value.
-	const FORMATS = ['opinion', 'story', 'explain', 'describe', 'argue', 'compare', 'hypothetical'];
-	const DOMAINS = [
-		'philosophy',
-		'sports',
-		'technology',
-		'science',
-		'history',
-		'food',
-		'travel',
-		'arts_culture',
-		'music',
-		'business_economics',
-		'psychology',
-		'nature_environment',
-		'everyday_life',
-		'society',
-		'language'
-	];
 	const STATUSES = Object.keys(STATUS) as SessionStatus[];
 	type Sort = NonNullable<SessionQuery['sort']>;
 	const SORTS: Sort[] = ['date', 'duration', 'wpm', 'fillers', 'score'];
@@ -100,7 +81,9 @@
 
 	let query = $state<Query>(parse(page.url.searchParams));
 	const search = $derived(serialize(query));
-	const filtered = $derived(FILTERS.some((f) => query[f] !== ''));
+	const isFiltered = (q: Query) => FILTERS.some((f) => q[f] !== '');
+	/** Whether the URL's query filters; the controls follow it. */
+	const filtered = $derived(isFiltered(query));
 
 	// A link to /history (the nav, back and forward) changes the URL under the page.
 	$effect(() => {
@@ -120,6 +103,9 @@
 	let list = $state<SessionList | null>(null);
 	/** The canonical query `list` was loaded for. */
 	let listFor: string | null = null;
+	/** Whether the query `list` was loaded for filters. Until the rows for a cleared
+	 * query arrive, an empty filtered list is still "no match", not "no sessions". */
+	let listFiltered = $state(false);
 	let loading = $state(false);
 	let error = $state<string | null>(null);
 	const gens = generations();
@@ -143,6 +129,7 @@
 			if (current()) {
 				list = next;
 				listFor = serialize(q);
+				listFiltered = isFiltered(q);
 			}
 		} catch (e) {
 			if (!current()) return;
@@ -265,7 +252,7 @@
 		{:else}
 			<p class="text-ink-2">Loading your sessions…</p>
 		{/if}
-	{:else if list.total === 0 && !filtered}
+	{:else if list.total === 0 && !listFiltered}
 		<p class="teach">No sessions yet. Your first one will appear here.</p>
 	{:else}
 		<form class="filters" aria-label="Filters" onsubmit={(e) => e.preventDefault()}>
