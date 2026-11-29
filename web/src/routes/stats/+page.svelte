@@ -8,6 +8,7 @@
 	import { generations } from '#lib/generations.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Chart from '#lib/ui/Chart.svelte';
+	import Segmented from '#lib/ui/Segmented.svelte';
 	import Tag from '#lib/ui/Tag.svelte';
 	import { calendar, KIND_DASH, rubricBars, term, trend, type TrendSeries } from './charts.ts';
 
@@ -258,13 +259,7 @@
 <main class="mx-auto max-w-6xl px-4 pb-24 sm:px-8 lg:px-16">
 	<header class="head">
 		<h1 class="font-display text-step-5 leading-tight">Stats</h1>
-		<div class="ranges" role="group" aria-label="Range">
-			{#each RANGES as r (r.value)}
-				<button type="button" aria-pressed={range === r.value} onclick={() => choose(r.value)}
-					>{r.label}</button
-				>
-			{/each}
-		</div>
+		<Segmented label="Range" options={RANGES} value={range} onchange={choose} />
 	</header>
 
 	{#if error !== null}
@@ -660,40 +655,12 @@
 		justify-content: space-between;
 		gap: var(--space-4) var(--space-6);
 		margin: var(--space-7) 0 var(--space-6);
+		/* The range buttons are a touch wider and taller than the theme toggle's. */
+		--seg-pad-x: var(--space-4);
+		--seg-min-h: 2.25rem;
 	}
 	.head h1 {
 		margin: 0;
-	}
-	/* The theme toggle's segmented treatment. */
-	.ranges {
-		display: inline-flex;
-		gap: 2px;
-		padding: 2px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-pill);
-	}
-	.ranges button {
-		font: 400 var(--step--1) / 1 var(--face-serif);
-		color: var(--ink-2);
-		background: none;
-		border: 0;
-		border-radius: var(--r-pill);
-		padding: var(--space-2) var(--space-4);
-		min-height: 2.25rem;
-		cursor: pointer;
-		transition: background-color var(--dur-1) var(--ease-out);
-	}
-	.ranges button:hover {
-		color: var(--ink);
-	}
-	.ranges button[aria-pressed='true'] {
-		color: var(--ink);
-		background: var(--raised);
-		box-shadow: inset 0 0 0 1px var(--border);
-	}
-	.notice {
-		padding-left: var(--space-4);
-		border-left: 2px solid var(--accent);
 	}
 	.sections[aria-busy='true'] {
 		opacity: 0.6;
@@ -720,9 +687,7 @@
 		margin-top: var(--space-6);
 	}
 	.teach {
-		max-width: var(--measure);
 		margin: 0 0 var(--space-4);
-		color: var(--ink-2);
 	}
 	.caption {
 		max-width: var(--measure);

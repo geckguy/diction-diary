@@ -447,7 +447,7 @@
 
 	{#if limits === null || flow === null}
 		{#if loadError !== null}
-			<p class="note mb-4" role="alert">{loadError}</p>
+			<p class="notice mb-4" role="alert">{loadError}</p>
 			<Button onclick={load}>Try again</Button>
 		{:else}
 			<p class="text-ink-2">Loading…</p>
@@ -458,7 +458,7 @@
 			{#if parentId !== null}<p class="again">Another take on this topic.</p>{/if}
 
 			{#if idle && health.error !== null}
-				<p class="note" role="alert">
+				<p class="notice" role="alert">
 					{health.error === NETWORK_ERROR
 						? 'Could not reach the server.'
 						: 'The server could not check health.'}
@@ -475,7 +475,7 @@
 						onretrymodel={() => health.retryModel()}
 					/>
 					{#if health.modelRetryError !== null && health.modelState === 'error'}
-						<p class="note">{couldNot(health.modelRetryError, 'restart the model load')}</p>
+						<p class="notice">{couldNot(health.modelRetryError, 'restart the model load')}</p>
 					{/if}
 				</section>
 			{/if}
@@ -484,26 +484,26 @@
 			{/if}
 
 			{#if notice !== null}
-				<p class="note" role="alert">{notice}</p>
+				<p class="notice" role="alert">{notice}</p>
 			{/if}
 			{#if recorder.mic === 'blocked'}
-				<p class="note" role="alert">
+				<p class="notice" role="alert">
 					Microphone access is blocked for this page. Allow it in the browser’s site settings, then
 					reload.
 				</p>
 			{:else if recorder.mic === 'unsupported'}
-				<p class="note" role="alert">This browser can’t record audio here.</p>
+				<p class="notice" role="alert">This browser can’t record audio here.</p>
 			{:else if recorder.mic === 'requesting'}
 				<p class="text-ink-2" role="status">Waiting for the microphone…</p>
 			{:else if recorder.mic === 'error'}
 				{#if notice === null}
-					<p class="note" role="alert">
+					<p class="notice" role="alert">
 						{MIC_ERROR[recorder.error ?? ''] ?? 'Could not open the microphone.'}
 					</p>
 				{/if}
 				{#if idle}<Button onclick={retryMic}>Try the microphone again</Button>{/if}
 			{:else if silent}
-				<p class="note" role="status">No sound from the microphone for 3 seconds</p>
+				<p class="notice" role="status">No sound from the microphone for 3 seconds</p>
 			{/if}
 
 			{#if phase === 'prep'}
@@ -587,7 +587,7 @@
 
 				<!-- The notes stay put while the confirm stands in for the actions. -->
 				{#if phase === 'short'}
-					<p class="note" id="short-why">
+					<p class="notice" id="short-why">
 						This take is {mmss(flow.elapsed)}, under the {mmss(limits.short_warning_seconds)} the analysis
 						needs for useful feedback.
 					</p>
@@ -596,7 +596,7 @@
 					<p class="uploading text-ink-2" tabindex="-1" data-focus="primary">Uploading…</p>
 				{:else if phase === 'upload_failed'}
 					<!-- #phase-status says "Upload failed"; the primary action carries this as its description. -->
-					<p class="note" id="upload-why">{flow.error}</p>
+					<p class="notice" id="upload-why">{flow.error}</p>
 				{/if}
 
 				{#if confirm !== null}
@@ -695,11 +695,9 @@
 		font: 400 var(--step--1) / 1.4 var(--face-serif);
 		color: var(--ink-2);
 	}
-	.note {
+	.notice {
 		margin: 0;
 		max-width: var(--measure);
-		border-left: 2px solid var(--accent);
-		padding-left: var(--space-4);
 		text-align: left;
 	}
 	/* The clocks are display figures: Young Serif keeps tabular, lining figures. */

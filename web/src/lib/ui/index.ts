@@ -6,6 +6,7 @@ export { default as Icon } from './Icon.svelte';
 export { default as Legend } from './Legend.svelte';
 export { default as LevelRing } from './LevelRing.svelte';
 export { default as MarginNote } from './MarginNote.svelte';
+export { default as Segmented } from './Segmented.svelte';
 export { default as Tag } from './Tag.svelte';
 export { default as ThemeToggle, THEME_KEY } from './ThemeToggle.svelte';
 export { default as TimerArc } from './TimerArc.svelte';

@@ -637,8 +637,6 @@
 		display: grid;
 		justify-items: start;
 		gap: var(--space-4);
-		padding-left: var(--space-4);
-		border-left: 2px solid var(--accent);
 		margin-bottom: var(--space-6);
 	}
 	.notice-actions {

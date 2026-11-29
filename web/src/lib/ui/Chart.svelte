@@ -97,8 +97,6 @@
 	}
 	.teach {
 		margin: 0;
-		max-width: var(--measure);
 		font-size: var(--step--1);
-		color: var(--ink-2);
 	}
 </style>

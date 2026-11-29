@@ -9,6 +9,7 @@
 	// prefers-color-scheme. The choice is saved, but the toggle works without
 	// storage (private windows, blocked site data).
 	import { onMount } from 'svelte';
+	import Segmented from './Segmented.svelte';
 
 	type Choice = 'light' | 'dark' | 'system';
 
@@ -48,38 +49,4 @@
 	});
 </script>
 
-<div class="toggle" role="group" aria-label="Theme">
-	{#each choices as c (c.value)}
-		<button type="button" aria-pressed={theme === c.value} onclick={() => choose(c.value)}
-			>{c.label}</button
-		>
-	{/each}
-</div>
-
-<style>
-	.toggle {
-		display: inline-flex;
-		gap: 2px;
-		padding: 2px;
-		border: 1px solid var(--line);
-		border-radius: var(--r-pill);
-	}
-	button {
-		font: 400 var(--step--1) / 1 var(--face-serif);
-		color: var(--ink-2);
-		background: none;
-		border: 0;
-		border-radius: var(--r-pill);
-		padding: var(--space-2) var(--space-3);
-		cursor: pointer;
-		transition: background-color var(--dur-1) var(--ease-out);
-	}
-	button:hover {
-		color: var(--ink);
-	}
-	button[aria-pressed='true'] {
-		color: var(--ink);
-		background: var(--raised);
-		box-shadow: inset 0 0 0 1px var(--border);
-	}
-</style>
+<Segmented label="Theme" options={choices} value={theme} onchange={choose} />

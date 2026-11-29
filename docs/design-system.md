@@ -5,7 +5,7 @@ The direction is **the speaker's journal**: a typeset notebook page, with the da
 Everything lives in two places:
 
 - `web/src/lib/design/tokens.css` holds every colour, the type scale, the font stacks, spacing, radius and motion, as CSS custom properties.
-- `web/src/lib/ui/` holds the components: Button, Card, Chart, Highlight, Icon, Legend, LevelRing, MarginNote, Tag, ThemeToggle and TimerArc.
+- `web/src/lib/ui/` holds the components: Button, Card, Chart, Highlight, Icon, Legend, LevelRing, MarginNote, Segmented, Tag, ThemeToggle and TimerArc.
 
 `web/src/routes/layout.css` imports the tokens and maps them into Tailwind v4 with `@theme inline`. Utilities such as `bg-surface`, `text-ink-2`, `border-line`, `font-serif` and `text-step-1` therefore follow the theme. Screens use only these tokens and components; there are no raw hex values in screen code.
 
@@ -240,6 +240,16 @@ Its root class is `level-ring`, not `ring`: Tailwind reads a bare `ring` class a
 <MarginNote lead="Yesterday’s focus" title="Land the first sentence">Open with your claim.</MarginNote>
 ```
 
+### Segmented
+
+`label: string` (the group's accessible name), `options: { value: T; label: string }[]`, `value: T` (the chosen option), `onchange: (v: T) => void`. `T` is a string type.
+
+A pill of buttons in a `role="group"` named by `label`, one `aria-pressed` button per option, with the chosen one raised. They are plain buttons: Tab moves between them and Enter or Space chooses. A click calls `onchange` with that option's value, even when it is already chosen, so the caller decides whether anything changes. The ThemeToggle and the Stats range switch use it. A screen can set `--seg-pad-x` (default `--space-3`) and `--seg-min-h` (default `auto`) on an ancestor to widen or heighten the buttons; Stats uses `--space-4` and `2.25rem`.
+
+```svelte
+<Segmented label="Range" options={RANGES} value={range} onchange={choose} />
+```
+
 ### Tag
 
 `tone?: 'neutral' | 'ok' | 'fail'`, `children: Snippet`. A small pill. `ok` adds a check (an `Icon`, so the tag's text is only its label) and `fail` adds !, so tone is never shown by colour alone.
@@ -250,7 +260,7 @@ Its root class is `level-ring`, not `ring`: Tailwind reads a bare `ring` class a
 
 ### ThemeToggle
 
-No props. The module script exports `THEME_KEY` (`'dd-theme'`), the storage key. A Light / Dark / System group of `aria-pressed` buttons. It sets or removes `data-theme` on `<html>` and saves the choice. Storage failures are caught, and the toggle still works for the page.
+No props. The module script exports `THEME_KEY` (`'dd-theme'`), the storage key. A Light / Dark / System Segmented control. It sets or removes `data-theme` on `<html>` and saves the choice. Storage failures are caught, and the toggle still works for the page.
 
 ```svelte
 <ThemeToggle />

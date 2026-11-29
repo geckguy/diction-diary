@@ -254,8 +254,9 @@
 	{:else}
 		<form class="filters" aria-label="Filters" onsubmit={(e) => e.preventDefault()}>
 			<label>
-				<span>From</span>
+				<span class="field-label">From</span>
 				<input
+					class="field-input"
 					id="filter-from"
 					type="date"
 					value={query.from}
@@ -264,8 +265,9 @@
 				/>
 			</label>
 			<label>
-				<span>To</span>
+				<span class="field-label">To</span>
 				<input
+					class="field-input"
 					type="date"
 					value={query.to}
 					min={query.from || undefined}
@@ -273,22 +275,34 @@
 				/>
 			</label>
 			<label>
-				<span>Format</span>
-				<select value={query.format} onchange={(e) => update({ format: e.currentTarget.value })}>
+				<span class="field-label">Format</span>
+				<select
+					class="field-input"
+					value={query.format}
+					onchange={(e) => update({ format: e.currentTarget.value })}
+				>
 					<option value="">Any format</option>
 					{#each FORMATS as f (f)}<option value={f}>{words(f)}</option>{/each}
 				</select>
 			</label>
 			<label>
-				<span>Domain</span>
-				<select value={query.domain} onchange={(e) => update({ domain: e.currentTarget.value })}>
+				<span class="field-label">Domain</span>
+				<select
+					class="field-input"
+					value={query.domain}
+					onchange={(e) => update({ domain: e.currentTarget.value })}
+				>
 					<option value="">Any domain</option>
 					{#each DOMAINS as d (d)}<option value={d}>{domainLabel(d)}</option>{/each}
 				</select>
 			</label>
 			<label>
-				<span>Status</span>
-				<select value={query.status} onchange={(e) => update({ status: e.currentTarget.value })}>
+				<span class="field-label">Status</span>
+				<select
+					class="field-input"
+					value={query.status}
+					onchange={(e) => update({ status: e.currentTarget.value })}
+				>
 					<option value="">Any status</option>
 					{#each STATUSES as s (s)}<option value={s}>{STATUS_LABEL(s)}</option>{/each}
 				</select>
@@ -306,7 +320,7 @@
 
 		{#if error !== null}
 			<div class="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-				<p class="notice m-0">{error}</p>
+				<p class="notice">{error}</p>
 				<Button id="history-retry" onclick={() => load(query)}>Try again</Button>
 			</div>
 		{/if}
@@ -430,12 +444,6 @@
 <style>
 	.notice {
 		margin-bottom: var(--space-4);
-		padding-left: var(--space-4);
-		border-left: 2px solid var(--accent);
-	}
-	.teach {
-		max-width: var(--measure);
-		color: var(--ink-2);
 	}
 	.filters {
 		display: flex;
@@ -447,26 +455,6 @@
 	.filters label {
 		display: grid;
 		gap: var(--space-1);
-	}
-	.filters label > span {
-		font: 600 var(--step--1) / 1.4 var(--face-serif);
-		color: var(--ink-2);
-	}
-	/* The prep scratchpad's field treatment: Sheet, a Border outline, 8px corners. */
-	input,
-	select {
-		font: 400 var(--step-0) / 1.3 var(--face-serif);
-		color: var(--ink);
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--r-md);
-		padding: var(--space-2) var(--space-3);
-		min-height: 2.6rem;
-		transition: border-color var(--dur-1) var(--ease-out);
-	}
-	input:hover,
-	select:hover {
-		border-color: var(--ink-2);
 	}
 	/* The padding keeps a focused row's outer ring inside the scroll clip. */
 	.scroll {

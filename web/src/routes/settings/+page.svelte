@@ -206,8 +206,9 @@
 				<section aria-labelledby="h-coach">
 					<h2 id="h-coach">Coach</h2>
 					<div class="field">
-						<label for="model">Model</label>
+						<label class="field-label" for="model">Model</label>
 						<select
+							class="field-input"
 							id="model"
 							bind:value={values.model}
 							onchange={() => edited('model')}
@@ -220,8 +221,9 @@
 						{@render fieldError('model')}
 					</div>
 					<div class="field">
-						<label for="effort">Effort</label>
+						<label class="field-label" for="effort">Effort</label>
 						<select
+							class="field-input"
 							id="effort"
 							bind:value={values.effort}
 							onchange={() => edited('effort')}
@@ -242,10 +244,10 @@
 				<section aria-labelledby="h-timing">
 					<h2 id="h-timing">Prep and recording</h2>
 					<div class="field">
-						<label for="prep_seconds">Prep, in minutes</label>
+						<label class="field-label" for="prep_seconds">Prep, in minutes</label>
 						<input
 							id="prep_seconds"
-							class="short"
+							class="field-input short"
 							inputmode="decimal"
 							autocomplete="off"
 							bind:value={values.prep_seconds}
@@ -259,15 +261,15 @@
 					</div>
 
 					<fieldset class="field">
-						<legend>Recording length</legend>
+						<legend class="field-label">Recording length</legend>
 						<p class="hint" id="length-hint">Minutes and seconds, like 2:00.</p>
 						<div class="lengths">
 							{#each LENGTHS as { key, label } (key)}
 								<div class="length">
-									<label for={key}>{label}</label>
+									<label class="field-label" for={key}>{label}</label>
 									<input
 										id={key}
-										class="short"
+										class="field-input short"
 										autocomplete="off"
 										bind:value={values[key]}
 										oninput={() => edited(key)}
@@ -282,10 +284,10 @@
 					</fieldset>
 
 					<div class="field">
-						<label for="short_warning_seconds">Short-recording warning</label>
+						<label class="field-label" for="short_warning_seconds">Short-recording warning</label>
 						<input
 							id="short_warning_seconds"
-							class="short"
+							class="field-input short"
 							autocomplete="off"
 							bind:value={values.short_warning_seconds}
 							oninput={() => edited('short_warning_seconds')}
@@ -314,9 +316,9 @@
 			<section aria-labelledby="h-fixed">
 				<h2 id="h-fixed">Provider and transcriber</h2>
 				<dl>
-					<dt>Provider</dt>
+					<dt class="field-label">Provider</dt>
 					<dd>{data.fixed.provider}</dd>
-					<dt>Transcriber</dt>
+					<dt class="field-label">Transcriber</dt>
 					<dd>{data.fixed.transcriber}</dd>
 				</dl>
 				<p class="hint">Set in config.toml; restart to change.</p>
@@ -342,12 +344,6 @@
 		border: 0;
 		min-width: 0;
 	}
-	label,
-	legend,
-	dt {
-		font: 600 var(--step--1) / 1.4 var(--face-serif);
-		color: var(--ink-2);
-	}
 	legend {
 		padding: 0;
 		margin-bottom: var(--space-1);
@@ -358,24 +354,8 @@
 		font-size: var(--step--1);
 		color: var(--ink-2);
 	}
-	/* The prep scratchpad's field treatment: Sheet, a Border outline, 8px corners. */
-	input,
-	select {
-		font: 400 var(--step-0) / 1.3 var(--face-serif);
-		color: var(--ink);
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: var(--r-md);
-		padding: var(--space-2) var(--space-3);
-		min-height: 2.6rem;
-		transition: border-color var(--dur-1) var(--ease-out);
-	}
 	select {
 		min-width: 12rem;
-	}
-	input:hover:not(:disabled),
-	select:hover:not(:disabled) {
-		border-color: var(--ink-2);
 	}
 	/* Held while a save is in flight, so nothing typed is lost to the new baseline. */
 	input:disabled,
@@ -423,8 +403,6 @@
 	}
 	.notice {
 		margin: var(--space-4) 0;
-		padding-left: var(--space-4);
-		border-left: 2px solid var(--accent);
 	}
 	dl {
 		display: grid;

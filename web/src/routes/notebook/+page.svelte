@@ -137,7 +137,7 @@
 				{#if versionError !== null && wanted !== null}
 					{@const retry = wanted}
 					<div class="mb-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-						<p class="notice m-0">{versionError}</p>
+						<p class="notice">{versionError}</p>
 						<Button onclick={() => choose(retry)}>Try again</Button>
 					</div>
 				{/if}
@@ -195,12 +195,6 @@
 	}
 	.notice {
 		margin-bottom: var(--space-4);
-		padding-left: var(--space-4);
-		border-left: 2px solid var(--accent);
-	}
-	.teach {
-		max-width: var(--measure);
-		color: var(--ink-2);
 	}
 	.status {
 		display: flex;
