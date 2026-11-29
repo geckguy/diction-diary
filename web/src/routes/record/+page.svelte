@@ -454,8 +454,8 @@
 		{/if}
 	{:else}
 		<div class="stage">
-			{#if parentId !== null}<p class="kicker">Try again</p>{/if}
 			{#if prompt !== null}<h2 class="topic">{prompt}</h2>{/if}
+			{#if parentId !== null}<p class="again">Another take on this topic.</p>{/if}
 
 			{#if idle && health.error !== null}
 				<p class="note" role="alert">
@@ -678,17 +678,22 @@
 	.gate p {
 		margin: 0;
 	}
-	.kicker {
-		margin: 0;
-		font: 600 var(--step--1) / 1.4 var(--face-serif);
-		color: var(--ink-2);
-	}
 	.topic {
 		margin: 0 0 var(--space-3);
 		max-width: 34rem;
 		font: 400 var(--step-1) / 1.4 var(--face-display);
 		color: var(--ink);
 		text-wrap: balance;
+	}
+	/* The retry line belongs to the topic: it sits tight under it, and the
+	   topic's own space below moves to the line. */
+	.topic:has(+ .again) {
+		margin-bottom: 0;
+	}
+	.again {
+		margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+		font: 400 var(--step--1) / 1.4 var(--face-serif);
+		color: var(--ink-2);
 	}
 	.note {
 		margin: 0;

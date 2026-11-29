@@ -239,8 +239,10 @@ test('upload failure shows Try again and resubmits same blob', async () => {
 test('parent param uploads with parent_session_id', async () => {
 	page.url = new URL('http://127.0.0.1/record?parent=7');
 	render(Page);
-	expect(await screen.findByText(parentTopic.prompt)).toBeInTheDocument();
-	expect(screen.getByText('Try again')).toBeInTheDocument();
+	const topic = await screen.findByRole('heading', { name: parentTopic.prompt });
+	// Nothing sits above the topic; the retry line follows it.
+	expect(topic.previousElementSibling).toBeNull();
+	expect(topic.nextElementSibling).toHaveTextContent('Another take on this topic.');
 	expect(urls()).not.toContain('/api/today');
 	await take(45);
 	await key('Enter');
